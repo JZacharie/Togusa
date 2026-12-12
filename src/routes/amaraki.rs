@@ -118,7 +118,7 @@ pub async fn trigger_validate_tests(
         req.branch.trim()
     };
     let scope = if repo.is_empty() {
-        "tous les dépôts actifs Section 9 (Kusanagi, Amaraki, Pylos, Mnemosyne, Moshi, jira-pr-validator)".to_string()
+        "tous les dépôts actifs Section 9 (Kusanagi, Amaraki, Pylos, Funagy, Mnemosyne, Moshi, jira-pr-validator)".to_string()
     } else {
         format!("le dépôt JZacharie/{repo} (branche {branch})")
     };

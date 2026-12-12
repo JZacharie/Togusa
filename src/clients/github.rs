@@ -385,6 +385,7 @@ impl GitHubClient {
             "Amaraki",
             "Kusanagi",
             "Pylos",
+            "Funagy",
             "Mnemosyne",
             "Iris",
             "Moshi",

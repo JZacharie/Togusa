@@ -46,7 +46,7 @@ function repoLogoSvg(repo) {
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v6M9 6h5a4 4 0 0 1 4 4v5"/></svg>
     </div>`;
   }
-  if (r.includes('amaraki') || r.includes('kusanagi') || r.includes('iris') || r.includes('pylos') || r.includes('mnemosyne') || r.includes('moshi')) {
+  if (r.includes('amaraki') || r.includes('kusanagi') || r.includes('iris') || r.includes('pylos') || r.includes('funagy') || r.includes('mnemosyne') || r.includes('moshi')) {
     return `<div class="pipeline-logo" style="background:#a371f722;color:#a371f7;border-color:#a371f755;" title="Section 9 AI">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>
     </div>`;

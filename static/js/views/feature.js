@@ -4,7 +4,7 @@ import { loadFeatureHistory, pushFeatureHistory, state } from '../state.js';
 import { esc, timeAgo } from '../utils.js';
 
 const DEFAULT_REPOS = [
-  'Amaraki', 'Pylos', 'Mnemosyne', 'Kusanagi', 'Iris', 'Moshi',
+  'Amaraki', 'Pylos', 'Funagy', 'Mnemosyne', 'Kusanagi', 'Iris', 'Moshi',
   'jo3', 'helmscharts', 'leclerc-mcp', 'alexa-mcp', 'M-pacer',
   'Keryx', 'Thoth', 'Chronos', 'jira-pr-validator',
 ];
