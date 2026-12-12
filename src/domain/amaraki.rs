@@ -7,6 +7,7 @@ pub const ALLOWED_AGENTS: &[&str] = &[
     "agent-dev-frontend",
     "agent-dev-backend",
     "opencode-cluster-remediator",
+    "agent-openobserve-planner-opencode",
 ];
 
 #[derive(Debug, Deserialize)]
@@ -108,4 +109,18 @@ pub struct AmarakiTriggerPayload {
     pub agent: String,
     pub instruction: String,
     pub context: Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolved_agent_allows_openobserve_planner_opencode() {
+        let req = LaunchIssueRequest {
+            agent: Some("agent-openobserve-planner-opencode".to_string()),
+            title: None,
+        };
+        assert_eq!(req.resolved_agent(), "agent-openobserve-planner-opencode");
+    }
 }
