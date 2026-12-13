@@ -129,6 +129,10 @@ body {
   display: block;
 }
 
+.hidden {
+  display: none !important;
+}
+
 .muted {
   color: var(--text-muted);
 }

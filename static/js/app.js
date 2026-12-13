@@ -27,7 +27,7 @@ function cycleTheme() {
   applyTheme(next);
 }
 
-function switchView(view, { updateHash = true } = {}) {
+function switchView(view, { updateHash = true, triggerLoad = true } = {}) {
   const target = VALID_VIEWS.includes(view) ? view : 'prs';
   state.view = target;
   localStorage.setItem('active_view', target);
@@ -40,18 +40,20 @@ function switchView(view, { updateHash = true } = {}) {
   document.querySelectorAll('.view').forEach((sec) => {
     sec.classList.toggle('active', sec.id === `view-${target}`);
   });
-  if (target === 'issues' && !state.issues.length) {
-    loadIssues(false);
-  } else if (target === 'agents') {
-    loadAgents(false);
-  } else if (target === 'pipelines' && !state.pipelines.length) {
-    loadPipelines(false);
-  } else if (target === 'quota' && !state.quota) {
-    loadQuota(false);
-  } else if (target === 'reports' && !state.reportData) {
-    loadReports(state.reportDate);
-  } else if (target === 'feature') {
-    refreshFeatureView();
+  if (triggerLoad) {
+    if (target === 'issues' && !state.issues.length) {
+      loadIssues(false);
+    } else if (target === 'agents') {
+      loadAgents(false);
+    } else if (target === 'pipelines' && !state.pipelines.length) {
+      loadPipelines(false);
+    } else if (target === 'quota' && !state.quota) {
+      loadQuota(false);
+    } else if (target === 'reports' && !state.reportData) {
+      loadReports(state.reportDate);
+    } else if (target === 'feature') {
+      refreshFeatureView();
+    }
   }
 }
 
@@ -157,7 +159,8 @@ function bootstrap() {
     }
   });
 
-  switchView(resolveInitialView(), { updateHash: true });
+  const initialView = resolveInitialView();
+  switchView(initialView, { updateHash: true, triggerLoad: !['prs', 'issues', 'agents'].includes(initialView) });
   loadPrs(false);
   loadIssues(false);
   loadAgents(false);

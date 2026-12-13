@@ -127,13 +127,15 @@ export async function openIssueDrawer(owner, repo, number, { onLaunch, onToggleT
       </div>`
       : '';
 
+    const stripHtmlComments = (text) => String(text || '').replace(/<!--[\s\S]*?-->/g, '').trim();
+
     const commentsHtml = d.comments.length
       ? d.comments
           .map(
             (c) => `
           <div style="border-bottom:1px solid var(--border);padding:8px 0;">
             <div class="muted small" style="margin-bottom:4px;"><strong>${esc(c.user)}</strong> • ${timeAgo(c.createdAt)}</div>
-            <div class="pre-box" style="max-height:150px;">${esc(c.body)}</div>
+            <div class="pre-box" style="max-height:150px;">${esc(stripHtmlComments(c.body))}</div>
           </div>`,
           )
           .join('')
@@ -149,7 +151,7 @@ export async function openIssueDrawer(owner, repo, number, { onLaunch, onToggleT
       </div>
       <div class="detail-section">
         <h3>Description</h3>
-        <div class="pre-box">${esc(d.body || '(Aucune description)')}</div>
+        <div class="pre-box">${esc(stripHtmlComments(d.body) || '(Aucune description)')}</div>
       </div>
       <div class="detail-section">
         <h3>Commentaires (${d.comments.length})</h3>
