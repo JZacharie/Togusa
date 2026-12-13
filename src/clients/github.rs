@@ -392,6 +392,7 @@ impl GitHubClient {
             "leclerc-mcp",
             "alexa-mcp",
             "jira-pr-validator",
+            "M-watch",
         ];
 
         let repos_url = format!(
