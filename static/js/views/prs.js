@@ -33,6 +33,7 @@ export function initPrsView() {
     <div id="prBulkBar" class="bulk-bar">
       <span><strong id="prSelectedCount">0</strong> PR(s) sélectionnée(s)</span>
       <div class="bulk-actions">
+        <button type="button" class="btn btn-sm" data-bulk="launch">Contrôler &amp; Corriger 🤖</button>
         <button type="button" class="btn btn-sm" data-bulk="approve">Approuver</button>
         <button type="button" class="btn btn-sm" data-bulk="merge">Merger</button>
         <button type="button" class="btn btn-sm" id="prClearSel">Annuler</button>
@@ -268,6 +269,7 @@ export function renderPrs() {
         </div>
         <div class="row-actions">
           <a class="btn btn-sm btn-ghost" href="${esc(pr.url)}" target="_blank" rel="noopener">GitHub ↗</a>
+          <button type="button" class="btn btn-sm" data-pr-action="launch" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">Contrôler &amp; Corriger 🤖</button>
           <button type="button" class="btn btn-sm btn-approve" data-pr-action="approve" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">Approuver</button>
           <button type="button" class="btn btn-sm btn-primary" data-pr-action="merge" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">Merger</button>
         </div>
@@ -287,6 +289,17 @@ function updateBulkBar() {
 async function runPrAction(owner, repo, number, action, btnEl) {
   if (btnEl) btnEl.disabled = true;
   try {
+    if (action === 'launch') {
+      const pr = state.prs.find(
+        (p) => p.owner === owner && p.repo === repo && p.number === number,
+      );
+      const data = await api.launchPr(owner, repo, number, { title: pr?.title || '' });
+      showToast(
+        `Agent lancé sur ${repo}#${number} (${data.agent_selected || 'antigravity-pr-updater'}, job ${data.job_id || 'ok'})`,
+        'success',
+      );
+      return;
+    }
     const body = action === 'merge' ? { merge_method: state.settings.mergeMethod } : {};
     await api.prAction(owner, repo, number, action, body);
     if (action === 'merge' || action === 'close') {

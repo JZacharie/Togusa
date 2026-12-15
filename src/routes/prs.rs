@@ -1,3 +1,4 @@
+use crate::domain::amaraki::{AmarakiTriggerPayload, LaunchIssueRequest};
 use crate::domain::pr::{ApproveRequest, MergeRequest, PullRequestDetails, PullRequestListResponse};
 use crate::error::AppError;
 use crate::state::AppState;
@@ -7,7 +8,7 @@ use axum::{
     http::HeaderMap,
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[derive(Debug, Deserialize, Default)]
 pub struct ListQuery {
@@ -126,6 +127,44 @@ pub async fn close_pr(
 ) -> Result<Json<Value>, AppError> {
     let token = require_token(&state, &headers)?;
     let result = state.github.close_pr(token, &owner, &repo, number).await?;
+    state.pr_cache.invalidate_all().await;
+    Ok(Json(result))
+}
+
+pub async fn launch_pr_fix(
+    State(state): State<AppState>,
+    Path((owner, repo, number)): Path<(String, String, u64)>,
+    body: Option<Json<LaunchIssueRequest>>,
+) -> Result<Json<Value>, AppError> {
+    let req = body.map(|Json(b)| b).unwrap_or_default();
+    let agent = req.resolved_pr_agent();
+    let title = req
+        .title
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| format!("PR #{number}"));
+
+    let instruction = format!(
+        "Contrôle et corrige exclusivement la Pull Request {owner}/{repo}#{number} (« {title} »). \
+         Inspecte le diff, les fichiers modifiés, les commentaires et les checks CI (gh pr view, gh pr diff, gh pr checks, gh run view --log-failed). \
+         Corrige tout problème de code, fichier parasite commis par erreur, erreur de syntaxe/test/lint ou échec CI, \
+         pousse les corrections sur la branche de la PR, et vérifie que les checks CI repassent. \
+         Ne traite aucune autre PR dans ce run et ne merge pas la PR."
+    );
+
+    let result = state
+        .amaraki
+        .trigger(AmarakiTriggerPayload {
+            agent: agent.to_string(),
+            instruction,
+            context: json!({
+                "source": "jira-pr-validator",
+                "repo": format!("{owner}/{repo}"),
+                "pr_number": number,
+                "pr_url": format!("https://github.com/{owner}/{repo}/pull/{number}"),
+            }),
+        })
+        .await?;
+
     state.pr_cache.invalidate_all().await;
     Ok(Json(result))
 }

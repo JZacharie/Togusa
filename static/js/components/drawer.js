@@ -94,6 +94,7 @@ export async function openPrDrawer(owner, repo, number, { onAction }) {
         <button type="button" class="btn btn-danger" data-drawer-pr-action="close">Fermer</button>
       </div>
       <div class="meta-inline">
+        <button type="button" class="btn" data-drawer-pr-action="launch">Contrôler &amp; Corriger 🤖</button>
         <button type="button" class="btn btn-approve" data-drawer-pr-action="approve">Approuver</button>
         <button type="button" class="btn btn-primary" data-drawer-pr-action="merge">Valider &amp; Merger</button>
       </div>

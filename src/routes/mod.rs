@@ -29,6 +29,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/prs/{owner}/{repo}/{number}/approve", post(prs::approve_pr))
         .route("/prs/{owner}/{repo}/{number}/merge", post(prs::merge_pr))
         .route("/prs/{owner}/{repo}/{number}/close", post(prs::close_pr))
+        .route("/prs/{owner}/{repo}/{number}/launch", post(prs::launch_pr_fix))
         .route("/issues", get(issues::list_issues))
         .route("/issues/{owner}/{repo}/{number}", get(issues::get_issue))
         .route(

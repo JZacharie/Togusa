@@ -29,10 +29,16 @@ export const api = {
   getPr(owner, repo, number) {
     return request(`/api/prs/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}`);
   },
-  prAction(owner, repo, number, action, body = {}) {
+    prAction(owner, repo, number, action, body = {}) {
     return request(
       `/api/prs/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}/${action}`,
       { method: 'POST', body: JSON.stringify(body) },
+    );
+  },
+  launchPr(owner, repo, number, { agent, title } = {}) {
+    return request(
+      `/api/prs/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}/launch`,
+      { method: 'POST', body: JSON.stringify({ agent, title }) },
     );
   },
   listIssues(owner, refresh = false) {

@@ -3,6 +3,7 @@ use serde_json::Value;
 
 pub const ALLOWED_AGENTS: &[&str] = &[
     "agent-issue-delivery",
+    "antigravity-pr-updater",
     "antigravity-dev",
     "agent-dev-frontend",
     "agent-dev-backend",
@@ -102,6 +103,17 @@ impl LaunchIssueRequest {
             None => "agent-issue-delivery",
         }
     }
+
+    pub fn resolved_pr_agent(&self) -> &'static str {
+        match self.agent.as_deref() {
+            Some(candidate) => ALLOWED_AGENTS
+                .iter()
+                .copied()
+                .find(|&allowed| allowed == candidate)
+                .unwrap_or("antigravity-pr-updater"),
+            None => "antigravity-pr-updater",
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -122,5 +134,17 @@ mod tests {
             title: None,
         };
         assert_eq!(req.resolved_agent(), "agent-openobserve-planner-opencode");
+    }
+
+    #[test]
+    fn resolved_pr_agent_defaults_to_antigravity_pr_updater() {
+        let req = LaunchIssueRequest::default();
+        assert_eq!(req.resolved_pr_agent(), "antigravity-pr-updater");
+
+        let custom = LaunchIssueRequest {
+            agent: Some("antigravity-dev".to_string()),
+            title: Some("Fix CI".to_string()),
+        };
+        assert_eq!(custom.resolved_pr_agent(), "antigravity-dev");
     }
 }
