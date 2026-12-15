@@ -57,6 +57,16 @@ function renderDonut(remainingPct) {
   `;
 }
 
+function getRemainingPercent(acc) {
+  if (acc.google_quota && acc.google_quota.remaining_percent != null) {
+    return Math.max(0, Math.min(100, Number(acc.google_quota.remaining_percent) || 0));
+  }
+  if (String(acc.status || '').toUpperCase() === 'UNKNOWN') {
+    return 0;
+  }
+  return Math.max(0, Math.min(100, 100 - Number(acc.usage_percent || 0)));
+}
+
 function statusBadge(statusRaw) {
   const s = String(statusRaw || 'OK').toUpperCase();
   const cls =
@@ -64,7 +74,9 @@ function statusBadge(statusRaw) {
       ? 'lozenge-err'
       : s === 'WARNING' || s === 'DEGRADED' || s === 'LOW'
         ? 'lozenge-warn'
-        : 'lozenge-ok';
+        : s === 'UNKNOWN'
+          ? 'lozenge-neutral'
+          : 'lozenge-ok';
   return `<span class="lozenge ${cls}">${esc(s)}</span>`;
 }
 
@@ -115,6 +127,11 @@ function renderQuota() {
     return;
   }
 
+  const telemetryBannerHtml =
+    q.telemetry_available === false && q.error
+      ? `<div class="card card-padded" style="margin-bottom:14px;border-color:var(--amber);">⚠️ Télémétrie OpenObserve dégradée : ${esc(q.error)}</div>`
+      : '';
+
   const accounts = Array.isArray(q.accounts) ? q.accounts : [];
   const limits = q.limits || {};
   const total429 = accounts.reduce((acc, a) => acc + Number(a.recent_429_errors || 0), 0);
@@ -124,7 +141,7 @@ function renderQuota() {
   const totalUsed5h = accounts.reduce((acc, a) => acc + Number(a.used_tokens_5h ?? a.window_5h?.used_tokens ?? 0), 0);
   const totalUsed24h = accounts.reduce((acc, a) => acc + Number(a.used_tokens_24h ?? a.window_24h?.used_tokens ?? 0), 0);
   const avgRemaining = accounts.length
-    ? accounts.reduce((acc, a) => acc + Number(a.google_quota?.remaining_percent ?? (100 - Number(a.usage_percent || 0))), 0) / accounts.length
+    ? accounts.reduce((acc, a) => acc + getRemainingPercent(a), 0) / accounts.length
     : 0;
 
   const kpiHtml = `
@@ -165,8 +182,7 @@ function renderQuota() {
           .map((acc) => {
             const email = acc.email || acc.name || acc.account || 'compte';
             const shortEmail = email.split('@')[0];
-            const rem = Number(acc.google_quota?.remaining_percent ?? (100 - Number(acc.usage_percent || 0)));
-            const pct = Math.max(0, Math.min(100, rem));
+            const pct = getRemainingPercent(acc);
             const cls = pctColorClass(pct);
             return `
               <div class="fleet-bar-row">
@@ -187,7 +203,7 @@ function renderQuota() {
       const email = acc.email || acc.name || acc.account || 'compte';
       const role = acc.role || '';
       const gq = acc.google_quota || {};
-      const remPct = Number(gq.remaining_percent ?? (100 - Number(acc.usage_percent || 0)));
+      const remPct = getRemainingPercent(acc);
       const groups = Array.isArray(gq.groups) ? gq.groups : [];
       const w5 = acc.window_5h || {};
       const w24 = acc.window_24h || {};
@@ -220,6 +236,7 @@ function renderQuota() {
             <div class="meta-inline" style="margin-top:4px;">
               ${statusBadge(acc.status)}
               ${role ? `<span class="lozenge lozenge-neutral">${esc(role)}</span>` : ''}
+              ${acc.google_quota ? `<span class="lozenge lozenge-ok" title="${esc(acc.google_quota.updated_at || '')}">Google</span>` : `<span class="lozenge lozenge-neutral">O2</span>`}
               ${acc.recent_429_errors ? `<span class="lozenge lozenge-err">429: ${acc.recent_429_errors}</span>` : ''}
             </div>
           </div>
@@ -248,5 +265,5 @@ function renderQuota() {
     })
     .join('');
 
-  el.innerHTML = `${kpiHtml}${fleetBarsHtml}<div class="quota-grid">${cardsHtml}</div>`;
+  el.innerHTML = `${telemetryBannerHtml}${kpiHtml}${fleetBarsHtml}<div class="quota-grid">${cardsHtml}</div>`;
 }

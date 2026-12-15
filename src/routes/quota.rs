@@ -36,10 +36,14 @@ pub async fn antigravity_quota(
 
     match state.amaraki.get_json("/api/quota/antigravity").await {
         Ok(payload) => {
-            state
-                .quota_cache
-                .insert("antigravity".to_string(), payload.clone())
-                .await;
+            let is_degraded = payload.get("available").and_then(Value::as_bool) == Some(false)
+                || payload.get("telemetry_available").and_then(Value::as_bool) == Some(false);
+            if !is_degraded {
+                state
+                    .quota_cache
+                    .insert("antigravity".to_string(), payload.clone())
+                    .await;
+            }
             Ok(Json(payload))
         }
         Err(AppError::Upstream { status, message, .. }) => Ok(Json(build_unavailable_payload(
