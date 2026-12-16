@@ -87,6 +87,7 @@ impl GitHubClient {
         let mut items = Vec::new();
         let mut total_count = 0;
 
+        let mut seen_raw = 0u64;
         for page in 1..=3 {
             let query = format!("is:pr is:open archived:false user:{owner}");
             let url = format!(
@@ -97,17 +98,19 @@ impl GitHubClient {
             let data: GhSearchResponse = self.request_json(Method::GET, &url, token, None).await?;
             total_count = data.total_count;
             let batch_len = data.items.len();
+            seen_raw += batch_len as u64;
             items.extend(
                 data.items
                     .into_iter()
-                    .map(|item| item.into_pr_summary(&self.default_owner)),
+                    .map(|item| item.into_pr_summary(&self.default_owner))
+                    .filter(|pr| !is_excluded_repo(&pr.repo, owner)),
             );
-            if items.len() as u64 >= total_count || batch_len < 100 {
+            if seen_raw >= total_count || batch_len < 100 {
                 break;
             }
         }
 
-        Ok((total_count, items))
+        Ok((items.len() as u64, items))
     }
 
     pub async fn list_open_issues(
@@ -118,6 +121,7 @@ impl GitHubClient {
         let mut items = Vec::new();
         let mut total_count = 0;
 
+        let mut seen_raw = 0u64;
         for page in 1..=2 {
             let query = format!("is:issue is:open archived:false user:{owner}");
             let url = format!(
@@ -128,12 +132,14 @@ impl GitHubClient {
             let data: GhSearchResponse = self.request_json(Method::GET, &url, token, None).await?;
             total_count = data.total_count;
             let batch_len = data.items.len();
+            seen_raw += batch_len as u64;
             items.extend(
                 data.items
                     .into_iter()
-                    .map(|item| item.into_issue_summary(&self.default_owner)),
+                    .map(|item| item.into_issue_summary(&self.default_owner))
+                    .filter(|issue| !is_excluded_repo(&issue.repo, owner)),
             );
-            if items.len() as u64 >= total_count || batch_len < 100 {
+            if seen_raw >= total_count || batch_len < 100 {
                 break;
             }
         }
@@ -145,7 +151,7 @@ impl GitHubClient {
                 .then_with(|| b.updated_at.cmp(&a.updated_at))
         });
 
-        Ok((total_count, items))
+        Ok((items.len() as u64, items))
     }
 
     pub async fn get_pr_details(
@@ -718,7 +724,7 @@ struct GhIssueComment {
 fn is_excluded_repo(repo: &str, owner: &str) -> bool {
     let norm = repo.trim().to_ascii_lowercase();
     let _ = owner;
-    matches!(norm.as_str(), "opencloud" | ".github")
+    matches!(norm.as_str(), "opencloud" | ".github" | "keryx")
 }
 
 #[derive(Deserialize)]
