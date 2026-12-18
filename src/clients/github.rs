@@ -801,7 +801,10 @@ struct GhIssueComment {
 fn is_excluded_repo(repo: &str, owner: &str) -> bool {
     let norm = repo.trim().to_ascii_lowercase();
     let _ = owner;
-    matches!(norm.as_str(), "opencloud" | ".github" | "keryx" | "funagy")
+    matches!(
+        norm.as_str(),
+        "opencloud" | ".github" | "keryx" | "funagy" | "projects"
+    )
 }
 
 #[derive(Deserialize)]
