@@ -1,7 +1,7 @@
 use crate::domain::amaraki::{AmarakiTriggerPayload, LaunchIssueRequest};
 use crate::domain::pr::{ApproveRequest, MergeRequest, PullRequestDetails, PullRequestListResponse};
 use crate::error::AppError;
-use crate::state::AppState;
+use crate::state::{AppState, CacheLookup};
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -36,16 +36,39 @@ pub async fn list_prs(
     let custom_token = header_token(&headers).map(str::trim).filter(|s| !s.is_empty());
     let bypass_cache = query.refresh.unwrap_or(0) > 0 || custom_token.is_some();
 
-    if !bypass_cache
-        && let Some((total_count, prs)) = state.pr_cache.get(&owner).await
-    {
-        return Ok(Json(PullRequestListResponse {
-            total_count,
-            prs,
-            owner,
-            has_server_token: state.config.has_server_token(),
-            cached: true,
-        }));
+    if !bypass_cache {
+        match state.pr_cache.lookup(&owner).await {
+            CacheLookup::Fresh((total_count, prs)) => {
+                return Ok(Json(PullRequestListResponse {
+                    total_count,
+                    prs,
+                    owner,
+                    has_server_token: state.config.has_server_token(),
+                    cached: true,
+                }));
+            }
+            CacheLookup::Stale((total_count, prs)) => {
+                if state.pr_cache.try_start_refresh(&owner).await {
+                    let bg_state = state.clone();
+                    let bg_owner = owner.clone();
+                    tokio::spawn(async move {
+                        let token = bg_state.resolve_token(None);
+                        if let Ok(fresh) = bg_state.github.list_open_prs(token, &bg_owner).await {
+                            bg_state.pr_cache.insert(bg_owner.clone(), fresh).await;
+                        }
+                        bg_state.pr_cache.finish_refresh(&bg_owner).await;
+                    });
+                }
+                return Ok(Json(PullRequestListResponse {
+                    total_count,
+                    prs,
+                    owner,
+                    has_server_token: state.config.has_server_token(),
+                    cached: true,
+                }));
+            }
+            CacheLookup::Miss => {}
+        }
     }
 
     let token = state.resolve_token(custom_token);
@@ -157,7 +180,7 @@ pub async fn launch_pr_fix(
             agent: agent.to_string(),
             instruction,
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "repo": format!("{owner}/{repo}"),
                 "pr_number": number,
                 "pr_url": format!("https://github.com/{owner}/{repo}/pull/{number}"),

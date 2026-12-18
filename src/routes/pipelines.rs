@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use crate::state::AppState;
+use crate::state::{AppState, CacheLookup};
 use axum::{
     Json,
     extract::{Query, State},
@@ -32,11 +32,25 @@ pub async fn list_pipelines(
         .and_then(|v| v.to_str().ok());
     let token = state.resolve_token(header_token);
 
-    if !force_refresh
-        && header_token.is_none()
-        && let Some(cached) = state.pipelines_cache.get(&owner).await
-    {
-        return Ok(Json(cached));
+    if !force_refresh && header_token.is_none() {
+        match state.pipelines_cache.lookup(&owner).await {
+            CacheLookup::Fresh(cached) => return Ok(Json(cached)),
+            CacheLookup::Stale(cached) => {
+                if state.pipelines_cache.try_start_refresh(&owner).await {
+                    let bg_state = state.clone();
+                    let bg_owner = owner.clone();
+                    tokio::spawn(async move {
+                        let token = bg_state.resolve_token(None);
+                        if let Ok(fresh) = bg_state.github.list_pipelines(token, &bg_owner).await {
+                            bg_state.pipelines_cache.insert(bg_owner.clone(), fresh).await;
+                        }
+                        bg_state.pipelines_cache.finish_refresh(&bg_owner).await;
+                    });
+                }
+                return Ok(Json(cached));
+            }
+            CacheLookup::Miss => {}
+        }
     }
 
     let result = state.github.list_pipelines(token, &owner).await?;

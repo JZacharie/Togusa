@@ -1,6 +1,6 @@
-# Jira PR Validator (`jira-prs.p.zacharie.org`)
+# Togusa (`togusa.p.zacharie.org`)
 
-Cockpit ultra-rapide en **Rust (Axum + Tokio)** et **ES Modules natifs**, conçu selon les **12-Factor App** pour superviser les Pull Requests, les Issues GitHub, l'intégration Jira Cloud (Atlassian Connect) et l'orchestration Amaraki sur le cluster Kubernetes `jo3`.
+Cockpit Section 9 ultra-rapide en **Rust (Axum + Tokio)** et **ES Modules natifs**, conçu selon les **12-Factor App** pour la planification agentique, la supervision des Pull Requests, des Issues GitHub, l'intégration Jira Cloud (Atlassian Connect) et l'orchestration Amaraki sur le cluster Kubernetes `jo3`.
 
 ## Architecture
 

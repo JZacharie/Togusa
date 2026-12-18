@@ -13,8 +13,29 @@ import {
 } from '../utils.js';
 
 const root = () => document.getElementById('view-issues');
+let onOpenIssueHook = null;
+let onTabChangeHook = null;
 
-export function initIssuesView() {
+export function setIssueTab(tab, { render = true } = {}) {
+  const valid = ['ready', 'all', 'p01', 'in-progress', 'blocked'];
+  state.issueTab = valid.includes(tab) ? tab : 'ready';
+  localStorage.setItem('issue_tab', state.issueTab);
+  document.querySelectorAll('#issueTabs .pill-tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.itab === state.issueTab);
+  });
+  if (render) renderIssues();
+}
+
+export function openIssueByParams(owner, repo, number) {
+  return openIssueDrawer(owner, repo, Number(number), {
+    onLaunch: launchIssue,
+    onToggleTag: toggleIssueTag,
+  });
+}
+
+export function initIssuesView({ onOpenIssue, onTabChange } = {}) {
+  onOpenIssueHook = onOpenIssue || null;
+  onTabChangeHook = onTabChange || null;
   root().innerHTML = `
     <div class="toolbar">
       <div class="pill-tabs" id="issueTabs">
@@ -44,11 +65,8 @@ export function initIssuesView() {
   document.getElementById('issueTabs').addEventListener('click', (evt) => {
     const btn = evt.target.closest('[data-itab]');
     if (!btn) return;
-    state.issueTab = btn.dataset.itab;
-    document.querySelectorAll('#issueTabs .pill-tab').forEach((t) => {
-      t.classList.toggle('active', t.dataset.itab === state.issueTab);
-    });
-    renderIssues();
+    setIssueTab(btn.dataset.itab);
+    onTabChangeHook?.(state.issueTab);
   });
 
   document.getElementById('issueSearch').addEventListener('input', (evt) => {
@@ -90,23 +108,27 @@ export function initIssuesView() {
     const rowMain = evt.target.closest('[data-open-issue]');
     if (rowMain) {
       const { owner, repo, number } = rowMain.dataset;
-      openIssueDrawer(owner, repo, Number(number), {
-        onLaunch: launchIssue,
-        onToggleTag: toggleIssueTag,
-      });
+      if (onOpenIssueHook) {
+        onOpenIssueHook(owner, repo, Number(number));
+      } else {
+        openIssueByParams(owner, repo, Number(number));
+      }
     }
   });
 }
 
-export async function loadIssues(refresh = false) {
+export async function loadIssues(refresh = false, { silent = false } = {}) {
   try {
     const data = await api.listIssues(state.settings.owner, refresh);
     state.issues = data.issues || [];
     syncIssueControls();
     renderIssues();
   } catch (err) {
-    document.getElementById('issueList').innerHTML = `<div class="empty-state">Erreur : ${esc(err.message)}</div>`;
-    showToast(err.message, 'error');
+    if (!silent || !state.issues.length) {
+      document.getElementById('issueList').innerHTML = `<div class="empty-state">Erreur : ${esc(err.message)}</div>`;
+      if (!silent) showToast(err.message, 'error');
+    }
+    throw err;
   }
 }
 

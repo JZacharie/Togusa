@@ -11,7 +11,7 @@ use crate::domain::issue::IssueSummary;
 use crate::domain::pr::PullRequestSummary;
 use reqwest::Client;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
@@ -81,34 +81,70 @@ impl AppState {
     }
 }
 
+/// Result of a stale-while-revalidate cache lookup.
+#[derive(Debug, Clone)]
+pub enum CacheLookup<T> {
+    Fresh(T),
+    Stale(T),
+    Miss,
+}
+
 /// Process-local ephemeral read-through cache (12-Factor #6 compliant: purely acceleration,
 /// never authoritative state, safe across horizontal replicas).
 #[derive(Clone)]
 pub struct EphemeralCache<T: Clone> {
     ttl: Duration,
+    max_stale: Duration,
     inner: Arc<RwLock<HashMap<String, (Instant, T)>>>,
+    in_flight: Arc<RwLock<HashSet<String>>>,
 }
 
 impl<T: Clone> EphemeralCache<T> {
     pub fn new(ttl: Duration) -> Self {
         Self {
             ttl,
+            max_stale: ttl.saturating_mul(12).max(Duration::from_secs(120)),
             inner: Arc::new(RwLock::new(HashMap::new())),
+            in_flight: Arc::new(RwLock::new(HashSet::new())),
         }
     }
 
     pub async fn get(&self, key: &str) -> Option<T> {
+        match self.lookup(key).await {
+            CacheLookup::Fresh(val) => Some(val),
+            _ => None,
+        }
+    }
+
+    pub async fn lookup(&self, key: &str) -> CacheLookup<T> {
         if self.ttl.is_zero() {
-            return None;
+            return CacheLookup::Miss;
         }
         let guard = self.inner.read().await;
-        guard.get(key).and_then(|(inserted, val)| {
-            if inserted.elapsed() < self.ttl {
-                Some(val.clone())
-            } else {
-                None
+        match guard.get(key) {
+            Some((inserted, val)) => {
+                let age = inserted.elapsed();
+                if age < self.ttl {
+                    CacheLookup::Fresh(val.clone())
+                } else if age < self.max_stale {
+                    CacheLookup::Stale(val.clone())
+                } else {
+                    CacheLookup::Miss
+                }
             }
-        })
+            None => CacheLookup::Miss,
+        }
+    }
+
+    /// Marks `key` as actively refreshing in the background; returns `false` if already in flight.
+    pub async fn try_start_refresh(&self, key: &str) -> bool {
+        let mut guard = self.in_flight.write().await;
+        guard.insert(key.to_string())
+    }
+
+    pub async fn finish_refresh(&self, key: &str) {
+        let mut guard = self.in_flight.write().await;
+        guard.remove(key);
     }
 
     pub async fn insert(&self, key: String, value: T) {
@@ -117,7 +153,7 @@ impl<T: Clone> EphemeralCache<T> {
         }
         let mut guard = self.inner.write().await;
         if guard.len() > 64 {
-            guard.retain(|_, (ts, _)| ts.elapsed() < self.ttl);
+            guard.retain(|_, (ts, _)| ts.elapsed() < self.max_stale);
         }
         guard.insert(key, (Instant::now(), value));
     }

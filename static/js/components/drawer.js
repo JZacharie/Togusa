@@ -8,6 +8,7 @@ const titleEl = () => document.getElementById('drawerTitle');
 const bodyEl = () => document.getElementById('drawerBody');
 const footerEl = () => document.getElementById('drawerFooter');
 let logsRefreshTimer = null;
+let onDrawerCloseHook = null;
 
 function stopLogsRefresh() {
   if (logsRefreshTimer) {
@@ -16,11 +17,20 @@ function stopLogsRefresh() {
   }
 }
 
-export function initDrawer() {
-  document.getElementById('drawerCloseBtn').addEventListener('click', closeDrawer);
+export function initDrawer({ onClose } = {}) {
+  onDrawerCloseHook = onClose || null;
+  const requestClose = () => {
+    if (onDrawerCloseHook) onDrawerCloseHook();
+    else closeDrawer();
+  };
+  document.getElementById('drawerCloseBtn').addEventListener('click', requestClose);
   backdrop().addEventListener('click', (evt) => {
-    if (evt.target === backdrop()) closeDrawer();
+    if (evt.target === backdrop()) requestClose();
   });
+}
+
+export function isDrawerOpen() {
+  return backdrop().classList.contains('open');
 }
 
 export function closeDrawer() {

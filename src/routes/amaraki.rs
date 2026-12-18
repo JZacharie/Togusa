@@ -30,7 +30,7 @@ pub async fn trigger_plan(State(state): State<AppState>) -> Result<Json<Value>, 
             agent: "agent-product-owner".to_string(),
             instruction: "Exécute un cycle complet de triage et de planification cross-projets sur JZacharie : rafraîchis les statuts, estime le temps nécessaire et le nombre de tokens nécessaires pour chaque issue priorisée, vérifie les tokens/quota disponibles dans OpenObserve (antigravity_llm_usage / antigravity_events) pour le développement, et publie la balise <!-- AMARAKI_PLAN: time=... | tokens=... | available=... | capacity=... --> dans les commentaires des issues.".to_string(),
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "action": "plan",
             }),
         })
@@ -60,7 +60,7 @@ pub async fn create_feature(
             agent: "agent-product-owner".to_string(),
             instruction,
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "action": "create_feature_issues",
                 "target_repo": if target_repo.is_empty() { Value::Null } else { Value::String(target_repo.to_string()) },
                 "priority": priority,
@@ -78,9 +78,9 @@ pub async fn trigger_report(State(state): State<AppState>) -> Result<Json<Value>
         .amaraki
         .trigger(AmarakiTriggerPayload {
             agent: "agent-daily-digest".to_string(),
-            instruction: "Génère le rapport de suivi journalier (daily digest) pour l'écosystème JZacharie (commits, PRs, issues) en français et en anglais, archive-le dans wiki/reports/daily/YYYY-MM-DD.md, publie-le sur Slack #ai et pousse le JSON structuré vers http://jira-pr-validator.jira-pr-validator.svc.cluster.local/api/reports/daily (POST avec Authorization: Bearer $AMARAKI_API_KEY).".to_string(),
+            instruction: "Génère le rapport de suivi journalier (daily digest) pour l'écosystème JZacharie (commits, PRs, issues) en français et en anglais, archive-le dans wiki/reports/daily/YYYY-MM-DD.md, publie-le sur Slack #ai et pousse le JSON structuré vers http://togusa.togusa.svc.cluster.local/api/reports/daily (POST avec Authorization: Bearer $AMARAKI_API_KEY).".to_string(),
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "action": "daily_report",
             }),
         })
@@ -96,7 +96,7 @@ pub async fn trigger_news_replan(State(state): State<AppState>) -> Result<Json<V
             agent: "agent-product-owner".to_string(),
             instruction: "Exécute une veille / lecture des dernières news techniques, alertes sécurité/CVE, incidents OpenObserve et retours Slack, puis replanifie les issues GitHub de JZacharie : ajuste les priorités (priority/P0..P3), crée de nouvelles issues si nécessaire et mets à jour la balise <!-- AMARAKI_PLAN: ... -->.".to_string(),
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "action": "news_replan",
             }),
         })
@@ -118,7 +118,7 @@ pub async fn trigger_validate_tests(
         req.branch.trim()
     };
     let scope = if repo.is_empty() {
-        "tous les dépôts actifs Section 9 (Kusanagi, Amaraki, Pylos, Funagy, Mnemosyne, Moshi, jira-pr-validator)".to_string()
+        "tous les dépôts actifs Section 9 (Kusanagi, Amaraki, Pylos, Funagy, Mnemosyne, Moshi, Togusa)".to_string()
     } else {
         format!("le dépôt JZacharie/{repo} (branche {branch})")
     };
@@ -131,7 +131,7 @@ pub async fn trigger_validate_tests(
                 "Valide la suite de tests complète (tests unitaires, intégration, linters et workflows CI GitHub Actions) sur {scope}. Vérifie qu'aucune régression n'est présente, publie le statut de validation QA sur l'issue/PR associée et notifie Slack #ai."
             ),
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "action": "validate_tests",
                 "repo": if repo.is_empty() { Value::Null } else { Value::String(repo.to_string()) },
                 "branch": branch,
@@ -172,7 +172,7 @@ pub async fn trigger_promote(
                 "Effectue la bascule {source_env} -> {target_env} pour JZacharie/{repo} : 1) Vérifie que tous les tests et checks CI sont verts sur {source_env}, 2) Crée et valide la PR de promotion vers main/prod et mets à jour les manifests GitOps dans JZacharie/jo3 si applicable, 3) Vérifie le rollout ArgoCD et la santé des pods en {target_env}, 4) Notifie Slack #ai."
             ),
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "action": "promote_dev_to_prod",
                 "repo": repo,
                 "source_env": source_env,
@@ -321,7 +321,7 @@ pub async fn trigger_delivery_loop(State(state): State<AppState>) -> Result<Json
         .collect();
 
     let instruction = format!(
-        "Cycle boucle agentique déclenché depuis jira-pr-validator. \
+        "Cycle boucle agentique déclenché depuis Togusa. \
          Tente de lancer les issues status/ready éligibles et valide chaque raison de blocage (1 issue max par dépôt, PR ouverte, quota, manual/human-only, Mnemosyne) :\n{}",
         if summary_lines.is_empty() {
             "- Aucune issue status/ready trouvée.".to_string()
@@ -336,7 +336,7 @@ pub async fn trigger_delivery_loop(State(state): State<AppState>) -> Result<Json
             agent: "agent-delivery-orchestrator".to_string(),
             instruction,
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "action": "delivery_loop",
                 "ready_count": candidates.len(),
                 "launchable_count": launchable_count,

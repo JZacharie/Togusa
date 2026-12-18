@@ -2,7 +2,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use jira_pr_validator::{
+use togusa::{
     config::{Config, LogFormat},
     routes::build_router,
     state::AppState,
@@ -14,7 +14,7 @@ fn test_app() -> axum::Router {
     let config = Config {
         host: "127.0.0.1".into(),
         port: 8080,
-        base_url: "https://jira-prs.p.zacharie.org".into(),
+        base_url: "https://togusa.p.zacharie.org".into(),
         github_owner: "JZacharie".into(),
         github_api_base: "https://api.github.com".into(),
         github_token: None,
@@ -23,7 +23,7 @@ fn test_app() -> axum::Router {
         amaraki_auth_user: "admin".into(),
         amaraki_auth_password: String::new(),
         moshi_url: "http://moshi.moshi.svc.cluster.local:8998".into(),
-        data_dir: "/tmp/jira-pr-validator-test".into(),
+        data_dir: "/tmp/togusa-test".into(),
         cache_ttl: Duration::from_secs(10),
         http_timeout: Duration::from_secs(5),
         log_format: LogFormat::Pretty,
@@ -68,7 +68,7 @@ async fn atlassian_connect_descriptor_is_valid() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(json["key"], "org.zacharie.jira.pr-validator");
-    assert_eq!(json["baseUrl"], "https://jira-prs.p.zacharie.org");
+    assert_eq!(json["baseUrl"], "https://togusa.p.zacharie.org");
 }
 
 #[tokio::test]
@@ -77,6 +77,16 @@ async fn embedded_frontend_and_assets_are_served() {
 
     for uri in [
         "/",
+        "/prs",
+        "/prs/JZacharie/jo3/1",
+        "/issues",
+        "/issues/JZacharie/jo3/2",
+        "/agents",
+        "/agents/job-123",
+        "/pipelines",
+        "/quota",
+        "/reports",
+        "/feature",
         "/assets/css/tokens.css",
         "/assets/js/app.js",
         "/assets/js/views/prs.js",

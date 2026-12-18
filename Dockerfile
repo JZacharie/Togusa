@@ -14,7 +14,7 @@ RUN mkdir -p src static && \
 COPY src ./src
 COPY static ./static
 RUN touch src/main.rs src/lib.rs && \
-    cargo build --release --bin jira-pr-validator
+    cargo build --release --bin togusa
 
 FROM debian:bookworm-slim AS runtime
 
@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -m -u 1000 -s /usr/sbin/nologin appuser
 
-COPY --from=builder /app/target/release/jira-pr-validator /usr/local/bin/jira-pr-validator
+COPY --from=builder /app/target/release/togusa /usr/local/bin/togusa
 
 USER 1000:1000
 
@@ -34,4 +34,4 @@ ENV HOST=0.0.0.0 \
 
 EXPOSE 8080
 
-ENTRYPOINT ["/usr/local/bin/jira-pr-validator"]
+ENTRYPOINT ["/usr/local/bin/togusa"]

@@ -2,7 +2,7 @@ use crate::domain::amaraki::{AmarakiTriggerPayload, LaunchIssueRequest};
 use crate::domain::issue::{IssueDetails, IssueListResponse};
 use crate::error::AppError;
 use crate::routes::prs::ListQuery;
-use crate::state::AppState;
+use crate::state::{AppState, CacheLookup};
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -30,16 +30,39 @@ pub async fn list_issues(
     let custom_token = header_token(&headers).map(str::trim).filter(|s| !s.is_empty());
     let bypass_cache = query.refresh.unwrap_or(0) > 0 || custom_token.is_some();
 
-    if !bypass_cache
-        && let Some((total_count, issues)) = state.issue_cache.get(&owner).await
-    {
-        return Ok(Json(IssueListResponse {
-            total_count,
-            issues,
-            owner,
-            has_amaraki_key: state.config.has_amaraki_key(),
-            cached: true,
-        }));
+    if !bypass_cache {
+        match state.issue_cache.lookup(&owner).await {
+            CacheLookup::Fresh((total_count, issues)) => {
+                return Ok(Json(IssueListResponse {
+                    total_count,
+                    issues,
+                    owner,
+                    has_amaraki_key: state.config.has_amaraki_key(),
+                    cached: true,
+                }));
+            }
+            CacheLookup::Stale((total_count, issues)) => {
+                if state.issue_cache.try_start_refresh(&owner).await {
+                    let bg_state = state.clone();
+                    let bg_owner = owner.clone();
+                    tokio::spawn(async move {
+                        let token = bg_state.resolve_token(None);
+                        if let Ok(fresh) = bg_state.github.list_open_issues(token, &bg_owner).await {
+                            bg_state.issue_cache.insert(bg_owner.clone(), fresh).await;
+                        }
+                        bg_state.issue_cache.finish_refresh(&bg_owner).await;
+                    });
+                }
+                return Ok(Json(IssueListResponse {
+                    total_count,
+                    issues,
+                    owner,
+                    has_amaraki_key: state.config.has_amaraki_key(),
+                    cached: true,
+                }));
+            }
+            CacheLookup::Miss => {}
+        }
     }
 
     let token = state.resolve_token(custom_token);
@@ -99,7 +122,7 @@ pub async fn launch_issue(
             agent: agent.to_string(),
             instruction,
             context: json!({
-                "source": "jira-pr-validator",
+                "source": "togusa",
                 "repo": format!("{owner}/{repo}"),
                 "issue_number": number,
                 "issue_url": format!("https://github.com/{owner}/{repo}/issues/{number}"),

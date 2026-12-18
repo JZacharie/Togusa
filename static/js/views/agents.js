@@ -33,7 +33,14 @@ function updateBadge(count) {
   if (dot) dot.style.display = count > 0 ? 'inline-block' : 'none';
 }
 
-export function initAgentsView() {
+let onOpenAgentHook = null;
+
+export function openAgentByParams(jobId, label) {
+  return openAgentLogsDrawer(jobId, label || jobId);
+}
+
+export function initAgentsView({ onOpenAgent } = {}) {
+  onOpenAgentHook = onOpenAgent || null;
   root().innerHTML = `
     <div class="toolbar">
       <div class="meta-inline">
@@ -54,7 +61,11 @@ export function initAgentsView() {
     if (logsBtn) {
       const jobId = logsBtn.dataset.agentLogs;
       const label = logsBtn.dataset.agentLabel || jobId;
-      openAgentLogsDrawer(jobId, label);
+      if (onOpenAgentHook) {
+        onOpenAgentHook(jobId, label);
+      } else {
+        openAgentByParams(jobId, label);
+      }
       return;
     }
 

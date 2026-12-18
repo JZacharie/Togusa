@@ -45,7 +45,7 @@ impl Config {
                     .map_err(|e| format!("Invalid CACHE_TTL_SECS '{v}': {e}"))
             })
             .transpose()?
-            .unwrap_or(20);
+            .unwrap_or(10);
 
         let http_timeout_secs = env::var("HTTP_TIMEOUT_SECS")
             .ok()
@@ -65,7 +65,7 @@ impl Config {
         Ok(Self {
             host,
             port,
-            base_url: trim_trailing_slash(&env_or("BASE_URL", "https://jira-prs.p.zacharie.org")),
+            base_url: trim_trailing_slash(&env_or("BASE_URL", "https://togusa.p.zacharie.org")),
             github_owner: env_or("GITHUB_OWNER", "JZacharie"),
             github_api_base: trim_trailing_slash(&env_or(
                 "GITHUB_API_BASE",

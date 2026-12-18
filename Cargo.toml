@@ -1,8 +1,8 @@
 [package]
-name = "jira-pr-validator"
+name = "togusa"
 version = "2.0.0"
 edition = "2024"
-description = "High-performance 12-Factor Rust cockpit for GitHub PRs, Issues, Jira Connect, and Amaraki orchestration"
+description = "Togusa — Section 9 Rust cockpit for agentic planning, GitHub PRs, Issues, Jira Connect, and Amaraki orchestration"
 
 [dependencies]
 axum = { version = "0.8", features = ["macros"] }

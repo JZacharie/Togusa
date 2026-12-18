@@ -69,7 +69,20 @@ function eventIcon(ev) {
   return '⚡';
 }
 
-export function initPipelinesView() {
+let onTabChangeHook = null;
+
+export function setPipelineTab(tab, { render = true } = {}) {
+  const valid = ['all', 'running', 'failed', 'success'];
+  state.pipelineTab = valid.includes(tab) ? tab : 'all';
+  localStorage.setItem('pipeline_tab', state.pipelineTab);
+  document.querySelectorAll('#pipelineTabs .pill-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.ptab === state.pipelineTab);
+  });
+  if (render) renderPipelines();
+}
+
+export function initPipelinesView({ onTabChange } = {}) {
+  onTabChangeHook = onTabChange || null;
   root().innerHTML = `
     <div class="toolbar">
       <div class="pill-tabs" id="pipelineTabs">
@@ -89,10 +102,8 @@ export function initPipelinesView() {
   document.getElementById('pipelineTabs').addEventListener('click', (evt) => {
     const btn = evt.target.closest('[data-ptab]');
     if (!btn) return;
-    state.pipelineTab = btn.dataset.ptab;
-    localStorage.setItem('pipeline_tab', state.pipelineTab);
-    document.querySelectorAll('#pipelineTabs .pill-tab').forEach((b) => b.classList.toggle('active', b === btn));
-    renderPipelines();
+    setPipelineTab(btn.dataset.ptab);
+    onTabChangeHook?.(state.pipelineTab);
   });
 
   document.getElementById('pipelineSearch').addEventListener('input', (evt) => {

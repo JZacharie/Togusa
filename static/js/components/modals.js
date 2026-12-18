@@ -22,23 +22,36 @@ export function closeAllModals() {
   });
 }
 
-export function initModals({ onSettingsSaved }) {
+export function hasOpenModal() {
+  return document.querySelectorAll('.modal-backdrop.open').length > 0;
+}
+
+export function initModals({ onSettingsSaved, onOpenModal, onCloseModal }) {
   document.getElementById('connectUrlBox').textContent = `${location.origin}/atlassian-connect.json`;
   syncSettingsForm();
 
-  document.getElementById('jiraModalBtn').addEventListener('click', () => openModal('jiraModal'));
+  const requestOpen = (id) => {
+    if (onOpenModal) onOpenModal(id);
+    else openModal(id);
+  };
+  const requestClose = (id) => {
+    if (onCloseModal) onCloseModal(id);
+    else closeModal(id);
+  };
+
+  document.getElementById('jiraModalBtn').addEventListener('click', () => requestOpen('jiraModal'));
   document.getElementById('settingsModalBtn').addEventListener('click', () => {
     syncSettingsForm();
-    openModal('settingsModal');
+    requestOpen('settingsModal');
   });
 
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    btn.addEventListener('click', () => requestClose(btn.dataset.closeModal));
   });
 
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (evt) => {
-      if (evt.target === backdrop) closeModal(backdrop.id);
+      if (evt.target === backdrop) requestClose(backdrop.id);
     });
   });
 
@@ -50,7 +63,7 @@ export function initModals({ onSettingsSaved }) {
       token: document.getElementById('cfgToken').value.trim(),
     });
     document.getElementById('ownerLabel').textContent = state.settings.owner;
-    closeModal('settingsModal');
+    requestClose('settingsModal');
     showToast('Réglages enregistrés', 'success');
     onSettingsSaved();
   });

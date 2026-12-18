@@ -10,15 +10,30 @@ use reqwest::{Client, Method, StatusCode};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+use std::time::Instant;
+use tokio::sync::RwLock;
 use tokio::task::JoinSet;
 use urlencoding::encode;
+
+const MAX_ETAG_ENTRIES: usize = 128;
+
+#[derive(Clone)]
+struct CachedHttpBody {
+    etag: String,
+    body: String,
+    stored_at: Instant,
+}
 
 #[derive(Clone)]
 pub struct GitHubClient {
     http: Client,
     api_base: String,
     default_owner: String,
+    etag_cache: Arc<RwLock<HashMap<String, CachedHttpBody>>>,
 }
 
 impl GitHubClient {
@@ -27,7 +42,20 @@ impl GitHubClient {
             http,
             api_base,
             default_owner,
+            etag_cache: Arc::new(RwLock::new(HashMap::new())),
         }
+    }
+
+    fn etag_key(url: &str, token: Option<&str>) -> String {
+        let token_tag = match token.map(str::trim).filter(|t| !t.is_empty()) {
+            Some(tok) => {
+                let mut h = DefaultHasher::new();
+                tok.hash(&mut h);
+                format!("{:016x}", h.finish())
+            }
+            None => "anon".to_string(),
+        };
+        format!("{token_tag}:{url}")
     }
 
     async fn request_json<T: DeserializeOwned>(
@@ -37,15 +65,32 @@ impl GitHubClient {
         token: Option<&str>,
         body: Option<Value>,
     ) -> Result<T, AppError> {
+        let is_conditional_get = method == Method::GET && body.is_none();
+        let cache_key = if is_conditional_get {
+            Some(Self::etag_key(url, token))
+        } else {
+            None
+        };
+
+        let cached_entry = if let Some(ref key) = cache_key {
+            self.etag_cache.read().await.get(key).cloned()
+        } else {
+            None
+        };
+
         let mut req = self
             .http
             .request(method, url)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "jira-pr-validator/2.0")
+            .header("User-Agent", "togusa/2.0")
             .header("X-GitHub-Api-Version", "2022-11-28");
 
         if let Some(tok) = token.filter(|t| !t.trim().is_empty()) {
             req = req.bearer_auth(tok);
+        }
+
+        if let Some(ref cached) = cached_entry {
+            req = req.header("If-None-Match", &cached.etag);
         }
 
         if let Some(payload) = body {
@@ -54,6 +99,22 @@ impl GitHubClient {
 
         let resp = req.send().await?;
         let status = resp.status();
+
+        if status == StatusCode::NOT_MODIFIED
+            && let Some(cached) = cached_entry
+        {
+            return serde_json::from_str(&cached.body).map_err(|e| AppError::Upstream {
+                status: StatusCode::BAD_GATEWAY,
+                message: format!("Invalid cached GitHub JSON: {e}"),
+                details: None,
+            });
+        }
+
+        let next_etag = resp
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(ToString::to_string);
         let text = resp.text().await?;
 
         if !status.is_success() {
@@ -70,13 +131,34 @@ impl GitHubClient {
             });
         }
 
-        serde_json::from_str(&text).map_err(|e| {
-            AppError::Upstream {
-                status: StatusCode::BAD_GATEWAY,
-                message: format!("Invalid GitHub JSON response: {e}"),
-                details: None,
+        let parsed: T = serde_json::from_str(&text).map_err(|e| AppError::Upstream {
+            status: StatusCode::BAD_GATEWAY,
+            message: format!("Invalid GitHub JSON response: {e}"),
+            details: None,
+        })?;
+
+        if let (Some(key), Some(etag)) = (cache_key, next_etag) {
+            let mut guard = self.etag_cache.write().await;
+            if guard.len() >= MAX_ETAG_ENTRIES
+                && !guard.contains_key(&key)
+                && let Some(oldest_key) = guard
+                    .iter()
+                    .min_by_key(|(_, v)| v.stored_at)
+                    .map(|(k, _)| k.clone())
+            {
+                guard.remove(&oldest_key);
             }
-        })
+            guard.insert(
+                key,
+                CachedHttpBody {
+                    etag,
+                    body: text,
+                    stored_at: Instant::now(),
+                },
+            );
+        }
+
+        Ok(parsed)
     }
 
     pub async fn list_open_prs(
@@ -85,8 +167,6 @@ impl GitHubClient {
         owner: &str,
     ) -> Result<(u64, Vec<PullRequestSummary>), AppError> {
         let mut items = Vec::new();
-        let mut total_count = 0;
-
         let mut seen_raw = 0u64;
         for page in 1..=3 {
             let query = format!("is:pr is:open archived:false user:{owner}");
@@ -96,7 +176,7 @@ impl GitHubClient {
                 encode(&query)
             );
             let data: GhSearchResponse = self.request_json(Method::GET, &url, token, None).await?;
-            total_count = data.total_count;
+            let total_count = data.total_count;
             let batch_len = data.items.len();
             seen_raw += batch_len as u64;
             items.extend(
@@ -119,8 +199,6 @@ impl GitHubClient {
         owner: &str,
     ) -> Result<(u64, Vec<IssueSummary>), AppError> {
         let mut items = Vec::new();
-        let mut total_count = 0;
-
         let mut seen_raw = 0u64;
         for page in 1..=2 {
             let query = format!("is:issue is:open archived:false user:{owner}");
@@ -130,7 +208,7 @@ impl GitHubClient {
                 encode(&query)
             );
             let data: GhSearchResponse = self.request_json(Method::GET, &url, token, None).await?;
-            total_count = data.total_count;
+            let total_count = data.total_count;
             let batch_len = data.items.len();
             seen_raw += batch_len as u64;
             items.extend(
@@ -397,7 +475,7 @@ impl GitHubClient {
             "Moshi",
             "leclerc-mcp",
             "alexa-mcp",
-            "jira-pr-validator",
+            "togusa",
             "M-watch",
         ];
 

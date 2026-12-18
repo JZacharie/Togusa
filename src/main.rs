@@ -1,6 +1,6 @@
-use jira_pr_validator::config::{Config, LogFormat};
-use jira_pr_validator::routes::build_router;
-use jira_pr_validator::state::AppState;
+use togusa::config::{Config, LogFormat};
+use togusa::routes::build_router;
+use togusa::state::AppState;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -24,14 +24,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         token_configured = has_token,
         cache_ttl_secs,
         version = env!("CARGO_PKG_VERSION"),
-        "jira-pr-validator started"
+        "togusa started"
     );
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
-    tracing::info!("jira-pr-validator shutdown complete");
+    tracing::info!("togusa shutdown complete");
     Ok(())
 }
 

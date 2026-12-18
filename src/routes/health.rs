@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 pub async fn healthz(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
         "ok": true,
-        "service": "jira-pr-validator",
+        "service": "togusa",
         "version": env!("CARGO_PKG_VERSION"),
         "owner": state.config.github_owner,
         "hasServerToken": state.config.has_server_token(),
@@ -16,7 +16,7 @@ pub async fn healthz(State(state): State<AppState>) -> Json<Value> {
 pub async fn readyz(State(state): State<AppState>) -> Json<Value> {
     Json(json!({
         "ready": true,
-        "service": "jira-pr-validator",
+        "service": "togusa",
         "version": env!("CARGO_PKG_VERSION"),
         "owner": state.config.github_owner,
     }))

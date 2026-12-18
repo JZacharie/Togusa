@@ -6,8 +6,26 @@ import { collectTagStats, esc, matchesTags, renderLabelPill, timeAgo } from '../
 
 const root = () => document.getElementById('view-prs');
 const prKey = (pr) => `${pr.owner}/${pr.repo}#${pr.number}`;
+let onOpenPrHook = null;
+let onTabChangeHook = null;
 
-export function initPrsView() {
+export function setPrTab(tab, { render = true } = {}) {
+  const valid = ['all', 'human', 'bot', 'draft'];
+  state.prTab = valid.includes(tab) ? tab : 'all';
+  localStorage.setItem('pr_tab', state.prTab);
+  document.querySelectorAll('#prTabs .pill-tab').forEach((t) => {
+    t.classList.toggle('active', t.dataset.tab === state.prTab);
+  });
+  if (render) renderPrs();
+}
+
+export function openPrByParams(owner, repo, number) {
+  return openPrDrawer(owner, repo, Number(number), { onAction: runPrAction });
+}
+
+export function initPrsView({ onOpenPr, onTabChange } = {}) {
+  onOpenPrHook = onOpenPr || null;
+  onTabChangeHook = onTabChange || null;
   root().innerHTML = `
     <div class="toolbar">
       <div class="pill-tabs" id="prTabs">
@@ -48,11 +66,8 @@ export function initPrsView() {
   document.getElementById('prTabs').addEventListener('click', (evt) => {
     const btn = evt.target.closest('[data-tab]');
     if (!btn) return;
-    state.prTab = btn.dataset.tab;
-    document.querySelectorAll('#prTabs .pill-tab').forEach((t) => {
-      t.classList.toggle('active', t.dataset.tab === state.prTab);
-    });
-    renderPrs();
+    setPrTab(btn.dataset.tab);
+    onTabChangeHook?.(state.prTab);
   });
 
   document.getElementById('prSearch').addEventListener('input', (evt) => {
@@ -104,7 +119,11 @@ export function initPrsView() {
     const rowMain = evt.target.closest('[data-open-pr]');
     if (rowMain) {
       const { owner, repo, number } = rowMain.dataset;
-      openPrDrawer(owner, repo, Number(number), { onAction: runPrAction });
+      if (onOpenPrHook) {
+        onOpenPrHook(owner, repo, Number(number));
+      } else {
+        openPrByParams(owner, repo, Number(number));
+      }
     }
   });
 
@@ -117,15 +136,18 @@ export function initPrsView() {
   });
 }
 
-export async function loadPrs(refresh = false) {
+export async function loadPrs(refresh = false, { silent = false } = {}) {
   try {
     const data = await api.listPrs(state.settings.owner, refresh);
     state.prs = data.prs || [];
     syncPrControls();
     renderPrs();
   } catch (err) {
-    document.getElementById('prList').innerHTML = `<div class="empty-state">Erreur : ${esc(err.message)}</div>`;
-    showToast(err.message, 'error');
+    if (!silent || !state.prs.length) {
+      document.getElementById('prList').innerHTML = `<div class="empty-state">Erreur : ${esc(err.message)}</div>`;
+      if (!silent) showToast(err.message, 'error');
+    }
+    throw err;
   }
 }
 

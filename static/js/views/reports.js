@@ -13,7 +13,7 @@ const PROMOTE_REPOS = [
   'Mnemosyne',
   'Moshi',
   'Iris',
-  'jira-pr-validator',
+  'Togusa',
   'jo3',
 ];
 

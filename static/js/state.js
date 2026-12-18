@@ -1,11 +1,14 @@
-export const VALID_VIEWS = ['prs', 'issues', 'agents', 'pipelines', 'quota', 'reports', 'feature'];
+import { VALID_VIEWS, parseLocation } from './router.js';
+
+export { VALID_VIEWS };
+
+export function resolveInitialRoute() {
+  const saved = localStorage.getItem('active_view') || 'prs';
+  return parseLocation(window.location.pathname, window.location.search, window.location.hash, saved);
+}
 
 export function resolveInitialView() {
-  const hash = window.location.hash.replace(/^#/, '').trim();
-  if (VALID_VIEWS.includes(hash)) return hash;
-  const saved = localStorage.getItem('active_view');
-  if (saved && VALID_VIEWS.includes(saved)) return saved;
-  return 'prs';
+  return resolveInitialRoute().view;
 }
 
 export const state = {
