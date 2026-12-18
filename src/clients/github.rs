@@ -803,7 +803,7 @@ fn is_excluded_repo(repo: &str, owner: &str) -> bool {
     let _ = owner;
     matches!(
         norm.as_str(),
-        "opencloud" | ".github" | "keryx" | "funagy" | "projects"
+        "opencloud" | ".github" | "keryx" | "funagy" | "projects" | "demo-rum"
     )
 }
 
