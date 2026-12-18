@@ -45,6 +45,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/amaraki/promote", post(amaraki::trigger_promote))
         .route("/reports/daily", get(reports::get_daily_report).post(reports::post_daily_report))
         .route("/agents/running", get(agents::running_agents))
+        .route("/agents/recent", get(agents::recent_agents))
         .route("/agents/{job_id}/stop", post(agents::stop_agent))
         .route("/agents/{job_id}/logs", get(agents::agent_logs))
         .route("/agents/avatars/{name}", get(agents::agent_avatar))

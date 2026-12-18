@@ -92,6 +92,9 @@ export const api = {
   listRunningAgents() {
     return request('/api/agents/running');
   },
+  listRecentAgents(limit = 20) {
+    return request(`/api/agents/recent?limit=${encodeURIComponent(limit)}`);
+  },
   stopAgent(jobId, reason) {
     return request(`/api/agents/${encodeURIComponent(jobId)}/stop`, {
       method: 'POST',

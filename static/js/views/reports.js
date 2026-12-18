@@ -9,7 +9,6 @@ const PROMOTE_REPOS = [
   'Kusanagi',
   'Amaraki',
   'Pylos',
-  'Funagy',
   'Mnemosyne',
   'Moshi',
   'Iris',

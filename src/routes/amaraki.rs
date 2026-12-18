@@ -118,7 +118,7 @@ pub async fn trigger_validate_tests(
         req.branch.trim()
     };
     let scope = if repo.is_empty() {
-        "tous les dépôts actifs Section 9 (Kusanagi, Amaraki, Pylos, Funagy, Mnemosyne, Moshi, Togusa)".to_string()
+        "tous les dépôts actifs Section 9 (Kusanagi, Amaraki, Pylos, Mnemosyne, Moshi, Togusa)".to_string()
     } else {
         format!("le dépôt JZacharie/{repo} (branche {branch})")
     };
@@ -126,7 +126,7 @@ pub async fn trigger_validate_tests(
     let result = state
         .amaraki
         .trigger(AmarakiTriggerPayload {
-            agent: "agent-issue-delivery".to_string(),
+            agent: "agent-ishikawa".to_string(),
             instruction: format!(
                 "Valide la suite de tests complète (tests unitaires, intégration, linters et workflows CI GitHub Actions) sur {scope}. Vérifie qu'aucune régression n'est présente, publie le statut de validation QA sur l'issue/PR associée et notifie Slack #ai."
             ),
@@ -167,7 +167,7 @@ pub async fn trigger_promote(
     let result = state
         .amaraki
         .trigger(AmarakiTriggerPayload {
-            agent: "agent-issue-delivery".to_string(),
+            agent: "agent-ishikawa".to_string(),
             instruction: format!(
                 "Effectue la bascule {source_env} -> {target_env} pour JZacharie/{repo} : 1) Vérifie que tous les tests et checks CI sont verts sur {source_env}, 2) Crée et valide la PR de promotion vers main/prod et mets à jour les manifests GitOps dans JZacharie/jo3 si applicable, 3) Vérifie le rollout ArgoCD et la santé des pods en {target_env}, 4) Notifie Slack #ai."
             ),
