@@ -200,22 +200,39 @@ export async function openAgentLogsDrawer(jobId, label) {
   titleEl().textContent = `Logs — ${label}`;
   bodyEl().innerHTML = '<pre class="log-terminal" id="agentLogsPre">Chargement des logs...</pre>';
   footerEl().innerHTML = `
-    <span class="muted small" id="agentLogsMeta">Auto-refresh 3s</span>
+    <div class="meta-inline">
+      <span class="muted small" id="agentLogsMeta">Auto-refresh 3s</span>
+      <label class="muted small" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+        <input type="checkbox" id="agentLogsReasoningOnly" /> Raisonnement &amp; Outils
+      </label>
+    </div>
     <div class="meta-inline">
       <button type="button" class="btn btn-sm" id="agentLogsRefreshBtn">Rafraîchir</button>
       <button type="button" class="btn btn-sm btn-primary" id="agentLogsCloseBtn">Fermer</button>
     </div>
   `;
 
+  let lastRawLines = [];
+  const renderLogLines = () => {
+    const pre = document.getElementById('agentLogsPre');
+    if (!pre) return;
+    const onlyReasoning = document.getElementById('agentLogsReasoningOnly')?.checked;
+    const filtered = onlyReasoning
+      ? lastRawLines.filter((l) => /\[(AGY_THINK|AGY_MSG|AGY_TOOL|AGY_RESULT|AGY_ERR|AGY_STEP)\]/.test(l))
+      : lastRawLines;
+    const text = filtered.join('\n');
+    const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+    pre.textContent = text || (onlyReasoning ? '(Aucune trace [AGY_*] trouvée — décochez pour voir les logs bruts)' : '(Aucun log disponible)');
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+  };
+
   const fetchLogs = async () => {
     try {
       const data = await api.agentLogs(jobId, 400);
-      const pre = document.getElementById('agentLogsPre');
-      if (!pre) return;
-      const lines = Array.isArray(data.lines) ? data.lines.join('\n') : (data.logs || '(Aucun log disponible)');
-      const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
-      pre.textContent = lines || '(Aucun log disponible)';
-      if (atBottom) pre.scrollTop = pre.scrollHeight;
+      lastRawLines = Array.isArray(data.lines)
+        ? data.lines
+        : String(data.logs || '').split('\n').filter(Boolean);
+      renderLogLines();
       const meta = document.getElementById('agentLogsMeta');
       if (meta) meta.textContent = `Mis à jour ${new Date().toLocaleTimeString('fr-FR')} • Auto-refresh 3s`;
     } catch (err) {
@@ -224,6 +241,7 @@ export async function openAgentLogsDrawer(jobId, label) {
     }
   };
 
+  document.getElementById('agentLogsReasoningOnly').addEventListener('change', renderLogLines);
   document.getElementById('agentLogsRefreshBtn').addEventListener('click', fetchLogs);
   document.getElementById('agentLogsCloseBtn').addEventListener('click', closeDrawer);
   await fetchLogs();

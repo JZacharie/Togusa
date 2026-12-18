@@ -62,6 +62,44 @@ pub async fn running_agents(State(state): State<AppState>) -> Result<Json<Value>
     Ok(Json(data))
 }
 
+#[derive(Deserialize)]
+pub struct RecentAgentsQuery {
+    pub limit: Option<usize>,
+}
+
+pub async fn recent_agents(
+    State(state): State<AppState>,
+    Query(query): Query<RecentAgentsQuery>,
+) -> Result<Json<Value>, AppError> {
+    let limit = query.limit.unwrap_or(20).clamp(1, 50);
+    let path = format!("/api/jobs/recent?limit={limit}");
+    let mut data = match state.amaraki.get_json(&path).await {
+        Ok(val) => val,
+        Err(AppError::Upstream { status, message, .. }) => {
+            return Ok(Json(json!({
+                "status": "degraded",
+                "count": 0,
+                "jobs": [],
+                "error": format!("Amaraki ({}): {}", status.as_u16(), message),
+            })));
+        }
+        Err(e) => {
+            return Ok(Json(json!({
+                "status": "degraded",
+                "count": 0,
+                "jobs": [],
+                "error": e.to_string(),
+            })));
+        }
+    };
+
+    if let Some((_, issues)) = state.issue_cache.get(&state.config.github_owner).await {
+        crate::application::enrich_running_jobs(&mut data, &issues);
+    }
+
+    Ok(Json(data))
+}
+
 pub async fn stop_agent(
     State(state): State<AppState>,
     Path(job_id): Path<String>,

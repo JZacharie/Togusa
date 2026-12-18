@@ -101,8 +101,14 @@ export function startAgentsPolling() {
 
 export async function loadAgents(showFeedback = false) {
   try {
-    const data = await api.listRunningAgents();
+    const [runRes, recRes] = await Promise.allSettled([
+      api.listRunningAgents(),
+      api.listRecentAgents(20),
+    ]);
+    const data = runRes.status === 'fulfilled' ? runRes.value : { jobs: [], error: runRes.reason?.message || '' };
+    const recData = recRes.status === 'fulfilled' ? recRes.value : { jobs: [] };
     state.agents = Array.isArray(data.jobs) ? data.jobs : [];
+    state.recentAgents = Array.isArray(recData.jobs) ? recData.jobs : [];
     state.agentsError = data.error || '';
     updateBadge(state.agents.length);
     if (state.view === 'agents' || document.getElementById('agentsList')) {
@@ -110,7 +116,7 @@ export async function loadAgents(showFeedback = false) {
     }
     const ts = document.getElementById('agentsUpdatedAt');
     if (ts) ts.textContent = `Mis à jour ${new Date().toLocaleTimeString('fr-FR')}`;
-    if (showFeedback) showToast(`${state.agents.length} agent(s) actif(s)`, 'success');
+    if (showFeedback) showToast(`${state.agents.length} agent(s) actif(s), ${state.recentAgents.length} récent(s)`, 'success');
   } catch (err) {
     state.agentsError = err.message;
     if (state.view === 'agents') renderAgents();
@@ -127,91 +133,105 @@ function fmtElapsed(secs) {
   return `${h}h ${m % 60}m`;
 }
 
+function renderJobCard(job, isRunning) {
+  const jobId = job.job_id || job.id || '';
+  const agentName = job.agent_name || job.agent || 'amaraki-agent';
+  const status = job.status || (isRunning ? 'running' : 'completed');
+  const statusLabel = status === 'completed' ? 'Terminé' : status === 'failed' ? 'Échoué' : status;
+  const statusCls = status === 'failed' ? 'lozenge-err' : status === 'completed' ? 'lozenge-ok' : 'lozenge-neutral';
+  const issue = job.issue && typeof job.issue === 'object' ? job.issue : {};
+  const repo = issue.repo || job.repo || '';
+  const issueNum = issue.number ?? job.issue_number;
+  const issueTitle = issue.title || job.issue_title || job.title || '';
+  const issueUrl = issue.url || job.issue_url || '';
+  const startedAt = job.started_at || job.created_at;
+  const elapsed = job.elapsed_secs !== undefined ? fmtElapsed(job.elapsed_secs) : '';
+  const model = job.model || '';
+  const tu = job.token_usage && typeof job.token_usage === 'object' ? job.token_usage : {};
+
+  const realTokens = Number(tu.total_tokens ?? job.tokens_used ?? job.total_tokens ?? 0);
+  const plannedNum = parseTokenCount(job.planned_tokens);
+  const pct = plannedNum > 0 ? Math.min(100, Math.round((realTokens / plannedNum) * 100)) : 0;
+  const barCls = pct >= 90 ? 'err' : pct >= 70 ? 'warn' : 'ok';
+
+  return `
+  <div class="agent-card">
+    <img class="agent-avatar" src="/api/agents/avatars/${encodeURIComponent(agentName)}" alt="${esc(agentName)}" loading="lazy" />
+    <div style="min-width:0;">
+      <div class="row-title-line">
+        ${isRunning ? '<span class="pulse-dot"></span>' : ''}
+        <strong>${esc(agentName)}</strong>
+        <span class="lozenge ${isRunning ? 'lozenge-ok' : statusCls}">${esc(statusLabel)}</span>
+        ${repo ? `<span class="repo-tag">${esc(repo)}</span>` : ''}
+        ${issueNum ? `<span class="item-num">#${esc(issueNum)}</span>` : ''}
+        ${model ? `<span class="lozenge lozenge-neutral">${esc(model)}</span>` : ''}
+        <span class="muted small"><code>${esc(jobId)}</code></span>
+      </div>
+      ${
+        issueTitle
+          ? `<div style="margin:6px 0;font-weight:500;">${
+              issueUrl
+                ? `<a class="row-title" href="${esc(issueUrl)}" target="_blank" rel="noopener">${esc(issueTitle)} ↗</a>`
+                : esc(issueTitle)
+            }</div>`
+          : issueUrl
+            ? `<div style="margin:6px 0;"><a class="row-title" href="${esc(issueUrl)}" target="_blank" rel="noopener">${esc(issueUrl)} ↗</a></div>`
+            : ''
+      }
+      ${job.current_step ? `<div class="muted small">⚡ ${esc(job.current_step)}</div>` : ''}
+      ${job.summary_note ? `<div class="muted small">${esc(job.summary_note)}</div>` : ''}
+      <div class="row-meta" style="margin-top:6px;">
+        ${elapsed ? `<span>⏱️ Durée : <strong>${esc(elapsed)}</strong></span>` : ''}
+        ${startedAt ? `<span>${isRunning ? 'Démarré' : 'Lancé'} ${timeAgo(startedAt)}</span>` : ''}
+        ${job.channel ? `<span>📡 ${esc(job.channel)}</span>` : ''}
+        ${job.planned_time ? `<span>Estimé : ${esc(job.planned_time)}</span>` : ''}
+        ${
+          realTokens > 0 || plannedNum > 0
+            ? `<span>🪙 Tokens : <strong>${fmtTokens(realTokens)}</strong>${plannedNum > 0 ? ` / ${fmtTokens(plannedNum)} (${pct}%)` : ''}</span>`
+            : ''
+        }
+      </div>
+      ${
+        plannedNum > 0
+          ? `<div class="progress-track"><div class="progress-fill ${barCls}" style="width:${pct}%"></div></div>`
+          : ''
+      }
+    </div>
+    <div class="row-actions">
+      <button type="button" class="btn btn-sm" data-agent-logs="${esc(jobId)}" data-agent-label="${esc(`${agentName} (${jobId})`)}">Logs</button>
+      ${isRunning ? `<button type="button" class="btn btn-sm btn-danger" data-agent-stop="${esc(jobId)}">Stopper</button>` : ''}
+    </div>
+  </div>`;
+}
+
 function renderAgents() {
   const list = document.getElementById('agentsList');
   if (!list) return;
 
-  if (state.agentsError && !state.agents.length) {
+  const runningIds = new Set(state.agents.map((j) => j.job_id || j.id || ''));
+  const recentHistory = (state.recentAgents || []).filter((j) => !runningIds.has(j.job_id || j.id || ''));
+
+  if (state.agentsError && !state.agents.length && !recentHistory.length) {
     list.innerHTML = `<div class="card empty-state">⚠️ ${esc(state.agentsError)}</div>`;
     return;
   }
 
-  if (!state.agents.length) {
-    list.innerHTML = `
-      <div class="card empty-state">
-        <div style="font-size:24px;margin-bottom:8px;">🤖</div>
+  const runningHtml = state.agents.length
+    ? state.agents.map((job) => renderJobCard(job, true)).join('')
+    : `
+      <div class="card empty-state" style="margin-bottom:16px;">
+        <div style="font-size:20px;margin-bottom:6px;">🤖</div>
         <div>Aucun agent Amaraki en cours d'exécution.</div>
         <div class="muted small" style="margin-top:4px;">Lancez une issue depuis l'onglet <strong>Issues</strong> pour suivre son exécution en direct ici.</div>
       </div>`;
-    return;
-  }
 
-  list.innerHTML = state.agents
-    .map((job) => {
-      const jobId = job.job_id || job.id || '';
-      const agentName = job.agent_name || job.agent || 'amaraki-agent';
-      const status = job.status || 'running';
-      const issue = job.issue && typeof job.issue === 'object' ? job.issue : {};
-      const repo = issue.repo || job.repo || '';
-      const issueNum = issue.number ?? job.issue_number;
-      const issueTitle = issue.title || job.issue_title || job.title || '';
-      const issueUrl = issue.url || job.issue_url || '';
-      const startedAt = job.started_at || job.created_at;
-      const elapsed = job.elapsed_secs !== undefined ? fmtElapsed(job.elapsed_secs) : '';
-      const model = job.model || '';
-      const tu = job.token_usage && typeof job.token_usage === 'object' ? job.token_usage : {};
+  const recentHtml = recentHistory.length
+    ? `
+      <div style="margin-top:20px;">
+        <h3 style="margin:0 0 10px 0;font-size:14px;color:var(--text-muted);">Dernières exécutions (${recentHistory.length})</h3>
+        ${recentHistory.map((job) => renderJobCard(job, false)).join('')}
+      </div>`
+    : '';
 
-      const realTokens = Number(tu.total_tokens ?? job.tokens_used ?? job.total_tokens ?? 0);
-      const plannedNum = parseTokenCount(job.planned_tokens);
-      const pct = plannedNum > 0 ? Math.min(100, Math.round((realTokens / plannedNum) * 100)) : 0;
-      const barCls = pct >= 90 ? 'err' : pct >= 70 ? 'warn' : 'ok';
-
-      return `
-      <div class="agent-card">
-        <img class="agent-avatar" src="/api/agents/avatars/${encodeURIComponent(agentName)}" alt="${esc(agentName)}" loading="lazy" />
-        <div style="min-width:0;">
-          <div class="row-title-line">
-            <span class="pulse-dot"></span>
-            <strong>${esc(agentName)}</strong>
-            <span class="lozenge lozenge-ok">${esc(status)}</span>
-            ${repo ? `<span class="repo-tag">${esc(repo)}</span>` : ''}
-            ${issueNum ? `<span class="item-num">#${esc(issueNum)}</span>` : ''}
-            ${model ? `<span class="lozenge lozenge-neutral">${esc(model)}</span>` : ''}
-            <span class="muted small"><code>${esc(jobId)}</code></span>
-          </div>
-          ${
-            issueTitle
-              ? `<div style="margin:6px 0;font-weight:500;">${
-                  issueUrl
-                    ? `<a class="row-title" href="${esc(issueUrl)}" target="_blank" rel="noopener">${esc(issueTitle)} ↗</a>`
-                    : esc(issueTitle)
-                }</div>`
-              : issueUrl
-                ? `<div style="margin:6px 0;"><a class="row-title" href="${esc(issueUrl)}" target="_blank" rel="noopener">${esc(issueUrl)} ↗</a></div>`
-                : ''
-          }
-          ${job.current_step ? `<div class="muted small">⚡ ${esc(job.current_step)}</div>` : ''}
-          <div class="row-meta" style="margin-top:6px;">
-            ${elapsed ? `<span>⏱️ Durée : <strong>${esc(elapsed)}</strong></span>` : startedAt ? `<span>Démarré ${timeAgo(startedAt)}</span>` : ''}
-            ${job.channel ? `<span>📡 ${esc(job.channel)}</span>` : ''}
-            ${job.planned_time ? `<span>Estimé : ${esc(job.planned_time)}</span>` : ''}
-            ${
-              realTokens > 0 || plannedNum > 0
-                ? `<span>🪙 Tokens : <strong>${fmtTokens(realTokens)}</strong>${plannedNum > 0 ? ` / ${fmtTokens(plannedNum)} (${pct}%)` : ''}</span>`
-                : ''
-            }
-          </div>
-          ${
-            plannedNum > 0
-              ? `<div class="progress-track"><div class="progress-fill ${barCls}" style="width:${pct}%"></div></div>`
-              : ''
-          }
-        </div>
-        <div class="row-actions">
-          <button type="button" class="btn btn-sm" data-agent-logs="${esc(jobId)}" data-agent-label="${esc(`${agentName} (${jobId})`)}">Logs</button>
-          <button type="button" class="btn btn-sm btn-danger" data-agent-stop="${esc(jobId)}">Stopper</button>
-        </div>
-      </div>`;
-    })
-    .join('');
+  list.innerHTML = runningHtml + recentHtml;
 }

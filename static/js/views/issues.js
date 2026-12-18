@@ -280,7 +280,7 @@ async function launchIssue(owner, repo, number, btnEl) {
   const issue = state.issues.find(
     (i) => i.owner === owner && i.repo === repo && i.number === number,
   );
-  const agent = state.settings.agent || 'agent-issue-delivery';
+  const agent = state.settings.agent || 'agent-ishikawa';
   if (btnEl) btnEl.disabled = true;
   try {
     const data = await api.launchIssue(owner, repo, number, {

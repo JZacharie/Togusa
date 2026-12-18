@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const ALLOWED_AGENTS: &[&str] = &[
-    "agent-issue-delivery",
+    "agent-ishikawa",
     "antigravity-pr-updater",
     "antigravity-dev",
     "agent-dev-frontend",
@@ -99,8 +99,8 @@ impl LaunchIssueRequest {
                 .iter()
                 .copied()
                 .find(|&allowed| allowed == candidate)
-                .unwrap_or("agent-issue-delivery"),
-            None => "agent-issue-delivery",
+                .unwrap_or("agent-ishikawa"),
+            None => "agent-ishikawa",
         }
     }
 

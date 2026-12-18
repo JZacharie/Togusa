@@ -16,6 +16,7 @@ export const state = {
   prs: [],
   issues: [],
   agents: [],
+  recentAgents: [],
   agentsError: '',
   pipelines: [],
   quota: null,
@@ -44,7 +45,7 @@ export const state = {
   settings: {
     owner: localStorage.getItem('pr_owner') || 'JZacharie',
     mergeMethod: localStorage.getItem('pr_merge_method') || 'squash',
-    agent: localStorage.getItem('amaraki_agent') || 'agent-issue-delivery',
+    agent: localStorage.getItem('amaraki_agent') || 'agent-ishikawa',
     token: localStorage.getItem('pr_gh_token') || '',
   },
 };
