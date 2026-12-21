@@ -75,6 +75,19 @@ pub fn validate_daily_report_payload(body: &Value) -> Result<(String, Value), Ap
         .filter(|v| v.is_object())
         .cloned()
         .unwrap_or_else(|| json!({}));
+    let executive_summary = obj
+        .get("executive_summary")
+        .or_else(|| obj.get("summary"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let title = obj
+        .get("title")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
     let generated_at = obj
         .get("generated_at")
         .and_then(Value::as_str)
@@ -83,14 +96,21 @@ pub fn validate_daily_report_payload(body: &Value) -> Result<(String, Value), Ap
         .map(ToString::to_string)
         .unwrap_or_else(|| Utc::now().to_rfc3339());
 
-    let report = json!({
-        "date": date,
-        "generated_at": generated_at,
-        "repos": repos,
-        "stats": stats,
-        "fr": fr,
-        "en": en,
-    });
+    let mut report_map = Map::new();
+    report_map.insert("date".to_string(), Value::String(date.clone()));
+    report_map.insert("generated_at".to_string(), Value::String(generated_at));
+    if let Some(t) = title {
+        report_map.insert("title".to_string(), Value::String(t));
+    }
+    if let Some(es) = executive_summary {
+        report_map.insert("executive_summary".to_string(), Value::String(es));
+    }
+    report_map.insert("repos".to_string(), Value::Array(repos));
+    report_map.insert("stats".to_string(), stats);
+    report_map.insert("fr".to_string(), fr);
+    report_map.insert("en".to_string(), en);
+
+    let report = Value::Object(report_map);
 
     Ok((date, report))
 }
