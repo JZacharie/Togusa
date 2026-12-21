@@ -201,23 +201,94 @@ function updateDateSelect(dates, activeDate) {
   if (activeDate) sel.value = activeDate;
 }
 
-function renderReportItems(items, emptyText) {
+function formatStatLabel(key, lang) {
+  const labelsFr = {
+    commits: 'Commits',
+    prsMerged: 'PRs mergées',
+    prs_merged: 'PRs mergées',
+    prsOpen: 'PRs ouvertes',
+    prs_open: 'PRs ouvertes',
+    issuesClosed: 'Issues closes',
+    issues_closed: 'Issues closes',
+    issuesResolved: 'Issues résolues',
+    issues_resolved: 'Issues résolues',
+    criticalIssues: 'Issues critiques',
+    critical_issues: 'Issues critiques',
+    activeRepos: 'Dépôts actifs',
+    active_repos: 'Dépôts actifs',
+    ciFailures: 'Échecs CI',
+    ci_failures: 'Échecs CI',
+  };
+  const labelsEn = {
+    commits: 'Commits',
+    prsMerged: 'PRs merged',
+    prs_merged: 'PRs merged',
+    prsOpen: 'PRs open',
+    prs_open: 'PRs open',
+    issuesClosed: 'Issues closed',
+    issues_closed: 'Issues closed',
+    issuesResolved: 'Issues resolved',
+    issues_resolved: 'Issues resolved',
+    criticalIssues: 'Critical issues',
+    critical_issues: 'Critical issues',
+    activeRepos: 'Active repos',
+    active_repos: 'Active repos',
+    ciFailures: 'CI failures',
+    ci_failures: 'CI failures',
+  };
+  const dict = lang === 'en' ? labelsEn : labelsFr;
+  return dict[key] || key;
+}
+
+function renderReportItems(items, emptyText, lang = 'fr') {
   if (!Array.isArray(items) || !items.length) {
     return `<div class="muted small">${esc(emptyText)}</div>`;
   }
+  const labels =
+    lang === 'en'
+      ? { what: 'What', why: 'Why', gain: 'Gain' }
+      : { what: 'Quoi', why: 'Pourquoi', gain: 'Gain' };
+
   return items
     .map((item) => {
       if (typeof item === 'string') {
         return `<div class="report-item">${esc(item)}</div>`;
       }
-      const title = item.title || item.name || item.summary || '';
-      const desc = item.description || item.details || item.detail || '';
+      const title = item.title || item.name || item.type || '';
       const repo = item.repo || '';
+      const type = item.type && item.title ? item.type : '';
+      const summary = item.summary || item.description || item.details || item.detail || item.changes || '';
+      const what = item.what || '';
+      const why = item.why || '';
+      const gain = item.gain || '';
+      const links = Array.isArray(item.links)
+        ? item.links
+            .filter((l) => l && l.url)
+            .map(
+              (l) =>
+                `<a class="repo-tag" href="${esc(l.url)}" target="_blank" rel="noopener" style="text-decoration:none;">${esc(l.label || l.url)}</a>`,
+            )
+            .join(' ')
+        : '';
+
+      const qpgLines = [
+        what ? `<div><strong>${labels.what} :</strong> ${esc(what)}</div>` : '',
+        why ? `<div><strong>${labels.why} :</strong> ${esc(why)}</div>` : '',
+        gain ? `<div><strong>${labels.gain} :</strong> ${esc(gain)}</div>` : '',
+      ]
+        .filter(Boolean)
+        .join('');
+
       return `
         <div class="report-item">
-          ${repo ? `<span class="repo-tag">${esc(repo)}</span> ` : ''}
-          ${title ? `<strong>${esc(title)}</strong>` : ''}
-          ${desc ? `<div class="muted small" style="margin-top:3px;">${esc(desc)}</div>` : ''}
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${repo ? `<span class="repo-tag">${esc(repo)}</span>` : ''}
+            ${type ? `<span class="lozenge lozenge-neutral">${esc(type)}</span>` : ''}
+            ${title ? `<strong>${esc(title)}</strong>` : ''}
+          </div>
+          ${summary && summary !== title ? `<div class="muted small" style="margin-top:4px;line-height:1.45;">${esc(summary)}</div>` : ''}
+          ${qpgLines ? `<div class="small" style="margin-top:5px;line-height:1.45;display:flex;flex-direction:column;gap:2px;">${qpgLines}</div>` : ''}
+          ${links ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${links}</div>` : ''}
         </div>`;
     })
     .join('');
@@ -266,26 +337,56 @@ function renderReport() {
       : '';
   }
 
-  const reposHtml = (r.repos || [])
+  const rawRepos = Array.isArray(r.repos) ? r.repos.filter(Boolean) : [];
+  const derivedRepos = [...rawRepos];
+  if (!derivedRepos.length) {
+    const seen = new Set();
+    for (const section of [block.features, block.modules, block.security]) {
+      for (const item of Array.isArray(section) ? section : []) {
+        if (item && typeof item === 'object' && item.repo) {
+          const shortRepo = String(item.repo).split('/').pop().trim();
+          if (shortRepo && !seen.has(shortRepo)) {
+            seen.add(shortRepo);
+            derivedRepos.push(shortRepo);
+          }
+        }
+      }
+    }
+  }
+  const reposHtml = derivedRepos
     .map((repo) => {
-      const href = `https://github.com/${encodeURIComponent(state.settings.owner)}/${encodeURIComponent(repo)}`;
-      return `<a class="repo-tag" href="${esc(href)}" target="_blank" rel="noopener" style="text-decoration:none;">${esc(repo)}</a>`;
+      const shortRepo = String(repo).split('/').pop().trim();
+      const href = `https://github.com/${encodeURIComponent(state.settings.owner)}/${encodeURIComponent(shortRepo)}`;
+      return `<a class="repo-tag" href="${esc(href)}" target="_blank" rel="noopener" style="text-decoration:none;">${esc(shortRepo)}</a>`;
     })
     .join(' ');
 
-  const statsHtml = Object.entries(r.stats || {})
-    .map(([k, v]) => `<span class="lozenge lozenge-neutral">${esc(k)}: ${esc(v)}</span>`)
+  const rawStats = r.stats && typeof r.stats === 'object' ? Object.entries(r.stats) : [];
+  const statsHtml = rawStats
+    .filter(([, v]) => typeof v === 'number' || typeof v === 'string')
+    .map(([k, v]) => `<span class="lozenge lozenge-neutral">${esc(formatStatLabel(k, lang))} : <strong>${esc(v)}</strong></span>`)
     .join(' ');
+
+  const execSummary = r.executive_summary || r.summary || (block && block.executive_summary) || '';
+  const summaryTitle = lang === 'en' ? 'Executive Summary' : 'Résumé exécutif';
 
   el.innerHTML = `
     <div class="card card-padded" style="margin-bottom:12px;">
-      <div class="meta-inline" style="justify-content:space-between;flex-wrap:wrap;">
-        <div class="meta-inline">
+      <div class="meta-inline" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div class="meta-inline" style="flex-wrap:wrap;gap:6px;">
           <span class="muted small" style="font-weight:600;">${esc(i18n.reposLabel)}</span>
           ${reposHtml || '<span class="muted small">—</span>'}
         </div>
-        <div class="meta-inline">${statsHtml}</div>
+        <div class="meta-inline" style="flex-wrap:wrap;gap:6px;">${statsHtml}</div>
       </div>
+      ${
+        execSummary
+          ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border, rgba(255,255,255,0.08));">
+               <div class="small" style="font-weight:600;margin-bottom:4px;">🧭 ${esc(summaryTitle)}</div>
+               <div class="small" style="line-height:1.5;white-space:pre-line;">${esc(execSummary)}</div>
+             </div>`
+          : ''
+      }
     </div>
     <div class="report-sections">
       <section class="report-section">
@@ -293,21 +394,21 @@ function renderReport() {
           <div class="report-section-title">✨ ${esc(i18n.s1)}</div>
           <span class="lozenge lozenge-ok">${(block.features || []).length}</span>
         </div>
-        <div class="report-items">${renderReportItems(block.features, i18n.emptySection)}</div>
+        <div class="report-items">${renderReportItems(block.features, i18n.emptySection, lang)}</div>
       </section>
       <section class="report-section">
         <div class="report-section-header">
           <div class="report-section-title">🧩 ${esc(i18n.s2)}</div>
           <span class="lozenge lozenge-p2">${(block.modules || []).length}</span>
         </div>
-        <div class="report-items">${renderReportItems(block.modules, i18n.emptySection)}</div>
+        <div class="report-items">${renderReportItems(block.modules, i18n.emptySection, lang)}</div>
       </section>
       <section class="report-section">
         <div class="report-section-header">
           <div class="report-section-title">🛡️ ${esc(i18n.s3)}</div>
           <span class="lozenge lozenge-p1">${(block.security || []).length}</span>
         </div>
-        <div class="report-items">${renderReportItems(block.security, i18n.emptySection)}</div>
+        <div class="report-items">${renderReportItems(block.security, i18n.emptySection, lang)}</div>
       </section>
     </div>
   `;
