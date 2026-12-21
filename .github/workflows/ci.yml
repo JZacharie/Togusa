@@ -62,66 +62,43 @@ jobs:
     name: ArgoCD Sync & Rollout Pods
     needs: docker
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: togusa-runner
     environment:
       name: production
       url: https://togusa.p.zacharie.org
-    env:
-      ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER || 'https://argocd.p.zacharie.org' }}
-      ARGOCD_APP: togusa
-      ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
     steps:
-      - name: Check ArgoCD credentials
-        id: check
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Configure kubectl
+        env:
+          KUBECONFIG_JO3: ${{ secrets.KUBECONFIG_JO3 }}
         run: |
-          if [ -z "$ARGOCD_AUTH_TOKEN" ]; then
-            echo "::warning::Secret ARGOCD_AUTH_TOKEN non configuré sur JZacharie/Togusa — rollout ArgoCD ignoré."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [ -z "$KUBECONFIG_JO3" ]; then
+            echo "::error::Secret KUBECONFIG_JO3 manquant sur JZacharie/Togusa."
+            exit 1
           fi
+          mkdir -p "$HOME/.kube"
+          printf '%s\n' "$KUBECONFIG_JO3" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
 
-      - name: Trigger ArgoCD Sync
-        if: steps.check.outputs.ready == 'true'
+      - name: Trigger ArgoCD Hard Refresh & Wait for Sync
         run: |
           set -euo pipefail
-          SERVER="${ARGOCD_SERVER%/}"
-          echo "Syncing ArgoCD application '${ARGOCD_APP}' on ${SERVER}..."
-          curl -fsS -X POST "${SERVER}/api/v1/applications/${ARGOCD_APP}/sync" \
-            -H "Authorization: Bearer ${ARGOCD_AUTH_TOKEN}" \
-            -H "Content-Type: application/json" \
-            -d '{"prune":true,"dryRun":false}' > /dev/null
-          echo "ArgoCD sync triggered."
-
-      - name: Rollout Restart Togusa Pods via ArgoCD
-        if: steps.check.outputs.ready == 'true'
-        run: |
-          set -euo pipefail
-          SERVER="${ARGOCD_SERVER%/}"
-          echo "Triggering Deployment restart via ArgoCD..."
-          curl -fsS -X POST "${SERVER}/api/v1/applications/${ARGOCD_APP}/resource/actions?namespace=togusa&resourceName=togusa&version=v1&kind=Deployment&group=apps" \
-            -H "Authorization: Bearer ${ARGOCD_AUTH_TOKEN}" \
-            -H "Content-Type: application/json" \
-            -d '"restart"' > /dev/null
-          echo "Rollout restart requested."
-
-      - name: Wait for ArgoCD Healthy status
-        if: steps.check.outputs.ready == 'true'
-        run: |
-          set -euo pipefail
-          SERVER="${ARGOCD_SERVER%/}"
-          sleep 5
-          for i in $(seq 1 36); do
-            STATUS_JSON=$(curl -fsS "${SERVER}/api/v1/applications/${ARGOCD_APP}" \
-              -H "Authorization: Bearer ${ARGOCD_AUTH_TOKEN}")
-            HEALTH=$(echo "$STATUS_JSON" | jq -r '.status.health.status // "Unknown"')
-            SYNC=$(echo "$STATUS_JSON" | jq -r '.status.sync.status // "Unknown"')
-            echo "[$i/36] ArgoCD status: sync=${SYNC}, health=${HEALTH}"
-            if [ "$HEALTH" = "Healthy" ] && [ "$SYNC" = "Synced" ]; then
-              echo "Togusa pods rolled out and Healthy."
-              exit 0
+          kubectl annotate application togusa -n argocd argocd.argoproj.io/refresh=hard --overwrite
+          for i in $(seq 1 24); do
+            SYNC=$(kubectl get application togusa -n argocd -o jsonpath='{.status.sync.status}' 2>/dev/null || echo "Unknown")
+            HEALTH=$(kubectl get application togusa -n argocd -o jsonpath='{.status.health.status}' 2>/dev/null || echo "Unknown")
+            echo "[$i/24] ArgoCD togusa: sync=${SYNC}, health=${HEALTH}"
+            if [ "$SYNC" = "Synced" ]; then
+              break
             fi
             sleep 5
           done
-          echo "::error::Timeout waiting for ArgoCD app '${ARGOCD_APP}' to become Healthy & Synced."
-          exit 1
+
+      - name: Rollout Restart Togusa Pods
+        run: |
+          set -euo pipefail
+          kubectl rollout restart deployment/togusa -n togusa
+          kubectl rollout status deployment/togusa -n togusa --timeout=180s
