@@ -27,6 +27,15 @@ fn test_app() -> axum::Router {
         cache_ttl: Duration::from_secs(10),
         http_timeout: Duration::from_secs(5),
         log_format: LogFormat::Pretty,
+        rum_enabled: false,
+        rum_client_token: None,
+        rum_site: "o2-openobserve.p.zacharie.org".into(),
+        rum_organization: "default".into(),
+        rum_application_id: "togusa-web".into(),
+        rum_service: "togusa".into(),
+        rum_env: "test".into(),
+        rum_api_version: "v1".into(),
+        rum_insecure_http: false,
     };
     let state = AppState::new(config).expect("AppState should initialize");
     build_router(state)
@@ -89,6 +98,9 @@ async fn embedded_frontend_and_assets_are_served() {
         "/feature",
         "/assets/css/tokens.css",
         "/assets/js/app.js",
+        "/assets/js/icons.js",
+        "/assets/js/rum.js",
+        "/icon.svg",
         "/assets/js/views/prs.js",
         "/assets/js/views/agents.js",
         "/assets/js/views/pipelines.js",
@@ -137,4 +149,27 @@ async fn empty_feature_description_returns_400() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn rum_config_endpoint_returns_openobserve_settings() {
+    let app = test_app();
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/config/rum")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["enabled"], false);
+    assert_eq!(json["site"], "o2-openobserve.p.zacharie.org");
+    assert_eq!(json["organizationIdentifier"], "default");
+    assert_eq!(json["service"], "togusa");
 }

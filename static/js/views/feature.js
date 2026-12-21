@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { showToast } from '../components/toast.js';
+import { icon } from '../icons.js';
 import { loadFeatureHistory, pushFeatureHistory, state } from '../state.js';
 import { esc, timeAgo } from '../utils.js';
 
@@ -15,7 +16,7 @@ export function initFeatureView({ onGoToIssues }) {
   root().innerHTML = `
     <div class="feature-wrap">
       <div class="card card-padded">
-        <h2>Nouveau besoin produit</h2>
+        <h2>${icon('plus-circle', { size: 18 })} Nouveau besoin produit</h2>
         <p class="muted small" style="margin:0 0 16px;">
           Décrivez la fonctionnalité souhaitée. L'agent Product Owner (<strong>Amaraki</strong>) découpe le besoin en issues GitHub structurées et planifiées.
         </p>
@@ -23,7 +24,7 @@ export function initFeatureView({ onGoToIssues }) {
         <div class="field">
           <div class="meta-inline" style="justify-content:space-between;margin-bottom:4px;">
             <label for="featureDesc" style="margin:0;">Description</label>
-            <button type="button" id="voiceDictateBtn" class="btn btn-sm btn-voice">🎤 Dicter (Moshi)</button>
+            <button type="button" id="voiceDictateBtn" class="btn btn-sm btn-voice">${icon('mic', { size: 14 })} Dicter (Moshi)</button>
           </div>
           <textarea id="featureDesc" placeholder="Ex : Ajouter un export PDF des rapports hebdomadaires dans Kusanagi avec notification Slack #ai..."></textarea>
         </div>
@@ -52,7 +53,7 @@ export function initFeatureView({ onGoToIssues }) {
         </label>
 
         <div class="meta-inline">
-          <button type="button" id="submitFeatureBtn" class="btn btn-primary">Créer &amp; Planifier (Amaraki PO) 🚀</button>
+          <button type="button" id="submitFeatureBtn" class="btn btn-primary">${icon('rocket', { size: 14 })} Créer &amp; Planifier (Amaraki PO)</button>
           <span class="muted small">Agent : <code>agent-product-owner</code></span>
         </div>
 
@@ -170,7 +171,7 @@ async function submitFeature() {
     showToast(err.message, 'error');
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Créer & Planifier (Amaraki PO) 🚀';
+    btn.innerHTML = `${icon('rocket', { size: 14 })} Créer &amp; Planifier (Amaraki PO)`;
   }
 }
 
@@ -203,7 +204,7 @@ function initVoiceDictation() {
       recorder.onstop = async () => {
         btn.classList.remove('recording');
         btn.disabled = true;
-        btn.textContent = '⏳ Transcription...';
+        btn.textContent = 'Transcription...';
         stream.getTracks().forEach((t) => t.stop());
         try {
           const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
@@ -218,12 +219,12 @@ function initVoiceDictation() {
           showToast(err.message, 'error');
         } finally {
           btn.disabled = false;
-          btn.textContent = '🎤 Dicter (Moshi)';
+          btn.innerHTML = `${icon('mic', { size: 14 })} Dicter (Moshi)`;
         }
       };
       recorder.start();
       btn.classList.add('recording');
-      btn.textContent = '⏹️ Arrêter';
+      btn.innerHTML = `${icon('square', { size: 12 })} Arrêter`;
     } catch {
       showToast("Accès au microphone refusé", 'error');
     }

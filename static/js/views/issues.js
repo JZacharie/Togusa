@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { openIssueDrawer } from '../components/drawer.js';
 import { showToast } from '../components/toast.js';
+import { icon } from '../icons.js';
 import { state } from '../state.js';
 import {
   collectTagStats,
@@ -49,8 +50,8 @@ export function initIssuesView({ onOpenIssue, onTabChange } = {}) {
         <input type="search" id="issueSearch" placeholder="Rechercher issue, dépôt, tag..." />
         <select id="issueRepoFilter"><option value="">Tous les dépôts</option></select>
         <select id="issueTagFilter"><option value="">Tag...</option></select>
-        <button type="button" id="planPoBtn" class="btn btn-approve">Planifier (PO)</button>
-        <button type="button" id="deliveryLoopBtn" class="btn btn-primary">Boucle Agentique 🚀</button>
+        <button type="button" id="planPoBtn" class="btn btn-approve">${icon('compass', { size: 14 })} Planifier (PO)</button>
+        <button type="button" id="deliveryLoopBtn" class="btn btn-primary">${icon('rocket', { size: 14 })} Boucle Agentique</button>
       </div>
     </div>
 
@@ -268,8 +269,8 @@ export function renderIssues() {
           </div>
         </div>
         <div class="row-actions">
-          <a class="btn btn-sm btn-ghost" href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ↗</a>
-          <button type="button" class="btn btn-sm btn-primary" data-launch-issue="1" data-owner="${esc(i.owner)}" data-repo="${esc(i.repo)}" data-number="${i.number}">Lancer 🚀</button>
+          <a class="btn btn-sm btn-ghost" href="${esc(i.url)}" target="_blank" rel="noopener">${icon('external-link', { size: 13 })} GitHub</a>
+          <button type="button" class="btn btn-sm btn-primary" data-launch-issue="1" data-owner="${esc(i.owner)}" data-repo="${esc(i.repo)}" data-number="${i.number}">${icon('rocket', { size: 13 })} Lancer</button>
         </div>
       </div>`,
     )

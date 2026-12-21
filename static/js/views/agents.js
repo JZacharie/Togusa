@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { openAgentLogsDrawer } from '../components/drawer.js';
 import { showToast } from '../components/toast.js';
+import { icon } from '../icons.js';
 import { state } from '../state.js';
 import { esc, timeAgo } from '../utils.js';
 
@@ -44,11 +45,11 @@ export function initAgentsView({ onOpenAgent } = {}) {
   root().innerHTML = `
     <div class="toolbar">
       <div class="meta-inline">
-        <h2 style="margin:0;font-size:16px;">Cockpit Agents Amaraki</h2>
+        <h2 class="section-heading">${icon('bot', { size: 18 })} Cockpit Agents Amaraki</h2>
         <span class="muted small" id="agentsUpdatedAt"></span>
       </div>
       <div class="meta-inline">
-        <button type="button" class="btn btn-sm" id="agentsRefreshBtn">Actualiser</button>
+        <button type="button" class="btn btn-sm" id="agentsRefreshBtn">${icon('refresh', { size: 13 })} Actualiser</button>
       </div>
     </div>
     <div id="agentsList"></div>
@@ -178,16 +179,16 @@ function renderJobCard(job, isRunning) {
             ? `<div style="margin:6px 0;"><a class="row-title" href="${esc(issueUrl)}" target="_blank" rel="noopener">${esc(issueUrl)} ↗</a></div>`
             : ''
       }
-      ${job.current_step ? `<div class="muted small">⚡ ${esc(job.current_step)}</div>` : ''}
+      ${job.current_step ? `<div class="muted small meta-inline" style="gap:5px;">${icon('zap', { size: 13 })} ${esc(job.current_step)}</div>` : ''}
       ${job.summary_note ? `<div class="muted small">${esc(job.summary_note)}</div>` : ''}
       <div class="row-meta" style="margin-top:6px;">
-        ${elapsed ? `<span>⏱️ Durée : <strong>${esc(elapsed)}</strong></span>` : ''}
+        ${elapsed ? `<span>${icon('clock', { size: 13 })} Durée : <strong>${esc(elapsed)}</strong></span>` : ''}
         ${startedAt ? `<span>${isRunning ? 'Démarré' : 'Lancé'} ${timeAgo(startedAt)}</span>` : ''}
-        ${job.channel ? `<span>📡 ${esc(job.channel)}</span>` : ''}
+        ${job.channel ? `<span>${icon('radio', { size: 13 })} ${esc(job.channel)}</span>` : ''}
         ${job.planned_time ? `<span>Estimé : ${esc(job.planned_time)}</span>` : ''}
         ${
           realTokens > 0 || plannedNum > 0
-            ? `<span>🪙 Tokens : <strong>${fmtTokens(realTokens)}</strong>${plannedNum > 0 ? ` / ${fmtTokens(plannedNum)} (${pct}%)` : ''}</span>`
+            ? `<span>${icon('coins', { size: 13 })} Tokens : <strong>${fmtTokens(realTokens)}</strong>${plannedNum > 0 ? ` / ${fmtTokens(plannedNum)} (${pct}%)` : ''}</span>`
             : ''
         }
       </div>
@@ -198,8 +199,8 @@ function renderJobCard(job, isRunning) {
       }
     </div>
     <div class="row-actions">
-      <button type="button" class="btn btn-sm" data-agent-logs="${esc(jobId)}" data-agent-label="${esc(`${agentName} (${jobId})`)}">Logs</button>
-      ${isRunning ? `<button type="button" class="btn btn-sm btn-danger" data-agent-stop="${esc(jobId)}">Stopper</button>` : ''}
+      <button type="button" class="btn btn-sm" data-agent-logs="${esc(jobId)}" data-agent-label="${esc(`${agentName} (${jobId})`)}">${icon('terminal', { size: 13 })} Logs</button>
+      ${isRunning ? `<button type="button" class="btn btn-sm btn-danger" data-agent-stop="${esc(jobId)}">${icon('square', { size: 12 })} Stopper</button>` : ''}
     </div>
   </div>`;
 }
@@ -212,7 +213,7 @@ function renderAgents() {
   const recentHistory = (state.recentAgents || []).filter((j) => !runningIds.has(j.job_id || j.id || ''));
 
   if (state.agentsError && !state.agents.length && !recentHistory.length) {
-    list.innerHTML = `<div class="card empty-state">⚠️ ${esc(state.agentsError)}</div>`;
+    list.innerHTML = `<div class="card empty-state">${icon('alert-triangle', { size: 22 })}<span>${esc(state.agentsError)}</span></div>`;
     return;
   }
 
@@ -220,9 +221,9 @@ function renderAgents() {
     ? state.agents.map((job) => renderJobCard(job, true)).join('')
     : `
       <div class="card empty-state" style="margin-bottom:16px;">
-        <div style="font-size:20px;margin-bottom:6px;">🤖</div>
+        ${icon('bot', { size: 26 })}
         <div>Aucun agent Amaraki en cours d'exécution.</div>
-        <div class="muted small" style="margin-top:4px;">Lancez une issue depuis l'onglet <strong>Issues</strong> pour suivre son exécution en direct ici.</div>
+        <div class="muted small">Lancez une issue depuis l'onglet <strong>Issues</strong> pour suivre son exécution en direct ici.</div>
       </div>`;
 
   const recentHtml = recentHistory.length

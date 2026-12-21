@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { showToast } from '../components/toast.js';
+import { icon } from '../icons.js';
 import { state } from '../state.js';
 import { esc, timeAgo } from '../utils.js';
 
@@ -62,11 +63,11 @@ function repoLogoSvg(repo) {
 }
 
 function eventIcon(ev) {
-  if (ev === 'push') return '🔄';
-  if (ev === 'pull_request') return '🔀';
-  if (ev === 'schedule') return '⏰';
-  if (ev === 'workflow_dispatch') return '▶️';
-  return '⚡';
+  if (ev === 'push') return icon('refresh', { size: 12 });
+  if (ev === 'pull_request') return icon('git-pull-request', { size: 12 });
+  if (ev === 'schedule') return icon('clock', { size: 12 });
+  if (ev === 'workflow_dispatch') return icon('play', { size: 12 });
+  return icon('zap', { size: 12 });
 }
 
 let onTabChangeHook = null;
@@ -131,7 +132,7 @@ export async function loadPipelines(refresh = false) {
     updateCounts();
     renderPipelines();
   } catch (err) {
-    if (list) list.innerHTML = `<div class="empty-state">⚠️ ${esc(err.message)}</div>`;
+    if (list) list.innerHTML = `<div class="empty-state">${icon('alert-triangle', { size: 22 })}<span>${esc(err.message)}</span></div>`;
     showToast(err.message, 'error');
   }
 }
@@ -197,7 +198,7 @@ function renderPipelines() {
           </div>
           ${r.displayTitle ? `<div class="pipeline-subtitle">${esc(r.displayTitle)}</div>` : ''}
           <div class="row-meta">
-            ${r.headBranch ? `<span class="pipeline-chip">🌿 <code>${esc(r.headBranch)}</code></span>` : ''}
+            ${r.headBranch ? `<span class="pipeline-chip">${icon('git-branch', { size: 12 })} <code>${esc(r.headBranch)}</code></span>` : ''}
             ${r.headSha ? `<span class="pipeline-chip"><code>${esc(r.headSha)}</code></span>` : ''}
             ${r.event ? `<span class="pipeline-chip">${eventIcon(r.event)} ${esc(r.event)}</span>` : ''}
             ${r.actor ? `<span class="pipeline-chip">${r.actorAvatar ? `<img class="avatar" src="${esc(r.actorAvatar)}" alt="" loading="lazy" /> ` : ''}${esc(r.actor)}</span>` : ''}
@@ -205,7 +206,7 @@ function renderPipelines() {
           </div>
         </div>
         <div class="row-actions pipeline-actions">
-          <a class="btn btn-sm pipeline-log-btn" href="${esc(r.htmlUrl)}" target="_blank" rel="noopener">Logs GitHub ↗</a>
+          <a class="btn btn-sm pipeline-log-btn" href="${esc(r.htmlUrl)}" target="_blank" rel="noopener">${icon('external-link', { size: 13 })} Logs GitHub</a>
         </div>
       </div>`;
     })

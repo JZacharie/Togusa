@@ -6,9 +6,22 @@
   <meta name="theme-color" content="#090d16" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Togusa — Section 9</title>
   <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('theme_pref') || 'auto';
+        var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#090d16' : '#f4f7fb');
+      } catch (_) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/assets/css/tokens.css" />
   <link rel="stylesheet" href="/assets/css/base.css" />
   <link rel="stylesheet" href="/assets/css/components.css" />
@@ -17,72 +30,206 @@
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <div class="brand">
-        <span class="brand-mark">TG</span>
-        <span class="brand-name">Togusa</span>
-        <span class="brand-owner" id="ownerLabel" style="font-size:12px;color:var(--text-muted);font-weight:500;">JZacharie</span>
-      </div>
+      <a href="/prs" class="brand" id="brandHomeLink" aria-label="Togusa — Accueil">
+        <span class="brand-mark" aria-hidden="true">
+          <img src="/icon.svg" alt="" width="32" height="32" />
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Togusa</span>
+          <span class="brand-owner" id="ownerLabel">JZacharie</span>
+        </span>
+      </a>
+
       <nav class="nav-segment" aria-label="Navigation principale">
         <button type="button" class="nav-btn active" data-view="prs">
-          Pull Requests <span class="badge" id="navPrCount">0</span>
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
+          <span>PRs</span>
+          <span class="badge" id="navPrCount">0</span>
         </button>
         <button type="button" class="nav-btn" data-view="issues">
-          Issues <span class="badge" id="navIssueCount">0</span>
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/></svg>
+          <span>Issues</span>
+          <span class="badge" id="navIssueCount">0</span>
         </button>
         <button type="button" class="nav-btn" data-view="agents">
           <span class="pulse-dot" id="navAgentDot" style="display:none"></span>
-          Agents <span class="badge" id="navAgentCount">0</span>
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+          <span>Agents</span>
+          <span class="badge" id="navAgentCount">0</span>
         </button>
         <button type="button" class="nav-btn" data-view="pipelines">
-          Pipelines CI <span class="badge" id="navPipelineCount">0</span>
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Pipelines</span>
+          <span class="badge" id="navPipelineCount">0</span>
         </button>
         <button type="button" class="nav-btn" data-view="quota">
-          Quota
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+          <span>Quota</span>
         </button>
         <button type="button" class="nav-btn" data-view="reports">
-          Rapports
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 18v-2"/><path d="M12 18v-5"/><path d="M16 18v-3"/></svg>
+          <span>Rapports</span>
         </button>
-        <button type="button" class="nav-btn" data-view="feature">
-          + Nouveau besoin
+        <button type="button" class="nav-btn nav-btn-cta" data-view="feature">
+          <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>Besoin</span>
         </button>
       </nav>
     </div>
+
     <div class="topbar-right">
-      <div class="eco-wrap" id="ecoWrap">
-        <button type="button" id="ecoMenuBtn" class="btn btn-ghost" aria-expanded="false" aria-haspopup="true">🌐 Section 9 ▾</button>
-        <div id="ecoMenu" class="eco-menu" role="menu" aria-hidden="true">
-          <div class="eco-group-title">Section 9 &amp; IA</div>
-          <div class="eco-grid">
-            <a class="eco-link" href="https://kusanagi.p.zacharie.org" target="_blank" rel="noopener"><span>🏯</span><div><strong>Kusanagi</strong><small>Cockpit Section 9</small></div></a>
-            <a class="eco-link" href="https://iris.zacharie.org" target="_blank" rel="noopener"><span>👁️</span><div><strong>Iris</strong><small>Assistant &amp; Chat IA</small></div></a>
-            <a class="eco-link" href="https://amaraki.p.zacharie.org" target="_blank" rel="noopener"><span>🤖</span><div><strong>Amaraki</strong><small>Orchestrateur Agents</small></div></a>
-            <a class="eco-link" href="https://pylos.p.zacharie.org" target="_blank" rel="noopener"><span>⚡</span><div><strong>Pylos</strong><small>Gateway LLM</small></div></a>
-            <a class="eco-link" href="https://search.p.zacharie.org" target="_blank" rel="noopener"><span>🧠</span><div><strong>Mnemosyne</strong><small>Mémoire &amp; Recherche</small></div></a>
-            <a class="eco-link" href="https://moshi.p.zacharie.org" target="_blank" rel="noopener"><span>🎙️</span><div><strong>Moshi</strong><small>Voix &amp; STT</small></div></a>
-          </div>
-          <div class="eco-group-title" style="margin-top:10px;">Infra &amp; Observabilité (jo3)</div>
-          <div class="eco-grid">
-            <a class="eco-link" href="https://argocd.p.zacharie.org" target="_blank" rel="noopener"><span>🐙</span><div><strong>ArgoCD</strong><small>GitOps Cluster</small></div></a>
-            <a class="eco-link" href="https://o2-openobserve.p.zacharie.org" target="_blank" rel="noopener"><span>🔭</span><div><strong>OpenObserve</strong><small>Logs, Traces &amp; FinOps</small></div></a>
-            <a class="eco-link" href="https://grafana.p.zacharie.org" target="_blank" rel="noopener"><span>📊</span><div><strong>Grafana</strong><small>Dashboards</small></div></a>
-            <a class="eco-link" href="https://portainer.p.zacharie.org" target="_blank" rel="noopener"><span>🐳</span><div><strong>Portainer</strong><small>Conteneurs &amp; K8s</small></div></a>
-            <a class="eco-link" href="https://vault.p.zacharie.org" target="_blank" rel="noopener"><span>🔐</span><div><strong>Vault</strong><small>Secrets</small></div></a>
-            <a class="eco-link" href="https://langfuse.p.zacharie.org" target="_blank" rel="noopener"><span>🧪</span><div><strong>Langfuse</strong><small>Traces LLM</small></div></a>
-            <a class="eco-link" href="https://latitude.p.zacharie.org" target="_blank" rel="noopener"><span>📡</span><div><strong>Latitude</strong><small>Monitoring Agents</small></div></a>
-            <a class="eco-link" href="https://n8n.p.zacharie.org" target="_blank" rel="noopener"><span>🔁</span><div><strong>n8n</strong><small>Automations</small></div></a>
-          </div>
-        </div>
-      </div>
       <span id="syncStatus" class="sync-status" title="Synchronisation asynchrone GitHub">
         <span class="sync-dot" aria-hidden="true"></span>
         <span class="sync-text">Sync...</span>
       </span>
-      <button type="button" id="themeToggleBtn" class="btn btn-ghost" title="Changer de thème">🖥️ Auto</button>
-      <button type="button" id="refreshBtn" class="btn">Actualiser</button>
-      <button type="button" id="jiraModalBtn" class="btn btn-ghost">Jira</button>
-      <button type="button" id="settingsModalBtn" class="btn btn-ghost">Réglages</button>
+
+      <button type="button" id="refreshBtn" class="btn btn-icon-label" title="Actualiser la vue active" aria-label="Actualiser">
+        <svg class="ui-icon refresh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        <span class="btn-label">Actualiser</span>
+      </button>
+
+      <div class="config-wrap" id="configWrap">
+        <button type="button" id="configMenuBtn" class="btn btn-icon-label" aria-expanded="false" aria-haspopup="true" aria-controls="configMenu" title="Configuration &amp; Section 9">
+          <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+          <span class="btn-label">Menu</span>
+        </button>
+
+        <div id="configMenu" class="config-menu" role="menu" aria-hidden="true">
+          <div class="config-menu-head">
+            <div class="config-menu-title">Configuration &amp; Outils</div>
+            <button type="button" id="configMenuCloseBtn" class="btn btn-icon mobile-only" aria-label="Fermer le menu">
+              <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
+          </div>
+
+          <div class="config-section">
+            <div class="config-section-label">Apparence</div>
+            <div class="theme-segmented" role="group" aria-label="Sélection du thème">
+              <button type="button" class="theme-opt" data-theme-opt="auto">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+                <span>Auto</span>
+              </button>
+              <button type="button" class="theme-opt" data-theme-opt="light">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                <span>Clair</span>
+              </button>
+              <button type="button" class="theme-opt" data-theme-opt="dark">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                <span>Sombre</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="config-section">
+            <div class="config-section-label">Paramètres Togusa</div>
+            <div class="config-actions-list">
+              <button type="button" id="settingsModalBtn" class="config-item" role="menuitem">
+                <span class="config-item-icon">
+                  <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+                </span>
+                <span class="config-item-text">
+                  <strong>Réglages</strong>
+                  <small>Org GitHub, merge, agent Amaraki, PAT</small>
+                </span>
+              </button>
+              <button type="button" id="jiraModalBtn" class="config-item" role="menuitem">
+                <span class="config-item-icon">
+                  <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                </span>
+                <span class="config-item-text">
+                  <strong>Intégration Jira Cloud</strong>
+                  <small>Descripteur Atlassian Connect</small>
+                </span>
+              </button>
+              <div class="config-status-row">
+                <span class="config-item-icon">
+                  <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </span>
+                <span class="config-item-text">
+                  <strong>OpenObserve RUM</strong>
+                  <small>o2-openobserve.p.zacharie.org</small>
+                </span>
+                <span id="rumStatusBadge" class="lozenge lozenge-neutral">Init</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="config-section">
+            <details class="eco-details" open>
+              <summary class="config-section-label eco-summary">
+                <span>Écosystème Section 9 &amp; jo3</span>
+                <svg class="ui-icon eco-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="eco-subgroup">Section 9 &amp; IA</div>
+              <div class="eco-grid">
+                <a class="eco-link" href="https://kusanagi.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg></span>
+                  <div><strong>Kusanagi</strong><small>Cockpit Section 9</small></div>
+                </a>
+                <a class="eco-link" href="https://iris.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+                  <div><strong>Iris</strong><small>Assistant IA</small></div>
+                </a>
+                <a class="eco-link" href="https://amaraki.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/></svg></span>
+                  <div><strong>Amaraki</strong><small>Orchestrateur</small></div>
+                </a>
+                <a class="eco-link" href="https://pylos.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
+                  <div><strong>Pylos</strong><small>Gateway LLM</small></div>
+                </a>
+                <a class="eco-link" href="https://search.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+                  <div><strong>Mnemosyne</strong><small>Mémoire &amp; Search</small></div>
+                </a>
+                <a class="eco-link" href="https://moshi.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg></span>
+                  <div><strong>Moshi</strong><small>Voix &amp; STT</small></div>
+                </a>
+              </div>
+              <div class="eco-subgroup" style="margin-top:10px;">Infra &amp; Observabilité (jo3)</div>
+              <div class="eco-grid">
+                <a class="eco-link" href="https://argocd.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></span>
+                  <div><strong>ArgoCD</strong><small>GitOps Cluster</small></div>
+                </a>
+                <a class="eco-link" href="https://o2-openobserve.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+                  <div><strong>OpenObserve</strong><small>RUM, Logs, FinOps</small></div>
+                </a>
+                <a class="eco-link" href="https://grafana.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
+                  <div><strong>Grafana</strong><small>Dashboards</small></div>
+                </a>
+                <a class="eco-link" href="https://portainer.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/></svg></span>
+                  <div><strong>Portainer</strong><small>Conteneurs &amp; K8s</small></div>
+                </a>
+                <a class="eco-link" href="https://vault.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
+                  <div><strong>Vault</strong><small>Secrets</small></div>
+                </a>
+                <a class="eco-link" href="https://langfuse.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-4 9a2 2 0 0 0 1.8 2.9h8.4A2 2 0 0 0 18 18l-4-9V3"/></svg></span>
+                  <div><strong>Langfuse</strong><small>Traces LLM</small></div>
+                </a>
+                <a class="eco-link" href="https://latitude.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/></svg></span>
+                  <div><strong>Latitude</strong><small>Monitoring Agents</small></div>
+                </a>
+                <a class="eco-link" href="https://n8n.p.zacharie.org" target="_blank" rel="noopener">
+                  <span class="eco-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span>
+                  <div><strong>n8n</strong><small>Automations</small></div>
+                </a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
+
+  <div id="configBackdrop" class="sheet-backdrop" aria-hidden="true"></div>
 
   <main class="container">
     <section id="view-prs" class="view active" aria-label="Pull Requests"></section>
@@ -94,6 +241,81 @@
     <section id="view-feature" class="view" aria-label="Nouveau besoin"></section>
   </main>
 
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navigation mobile">
+    <button type="button" class="mobile-nav-btn active" data-view="prs">
+      <span class="mobile-nav-icon">
+        <svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
+        <span class="mobile-nav-badge" data-badge-mirror="navPrCount">0</span>
+      </span>
+      <span class="mobile-nav-label">PRs</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="issues">
+      <span class="mobile-nav-icon">
+        <svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/></svg>
+        <span class="mobile-nav-badge" data-badge-mirror="navIssueCount">0</span>
+      </span>
+      <span class="mobile-nav-label">Issues</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="pipelines">
+      <span class="mobile-nav-icon">
+        <svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span class="mobile-nav-badge" data-badge-mirror="navPipelineCount">0</span>
+      </span>
+      <span class="mobile-nav-label">CI</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-view="reports">
+      <span class="mobile-nav-icon">
+        <svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 18v-2"/><path d="M12 18v-5"/><path d="M16 18v-3"/></svg>
+      </span>
+      <span class="mobile-nav-label">Rapports</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" id="mobileMoreBtn" aria-expanded="false" aria-controls="mobileMoreSheet">
+      <span class="mobile-nav-icon">
+        <svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/><circle cx="5" cy="12" r="1.5" fill="currentColor"/></svg>
+        <span class="pulse-dot mobile-more-dot" id="mobileMoreAgentDot" style="display:none"></span>
+      </span>
+      <span class="mobile-nav-label">Plus</span>
+    </button>
+  </nav>
+
+  <!-- Mobile More Views Bottom Sheet -->
+  <div id="mobileMoreBackdrop" class="sheet-backdrop" aria-hidden="true"></div>
+  <div id="mobileMoreSheet" class="mobile-sheet" role="dialog" aria-modal="true" aria-label="Autres vues" aria-hidden="true">
+    <div class="mobile-sheet-handle" aria-hidden="true"></div>
+    <div class="mobile-sheet-title">Navigation rapide</div>
+    <div class="mobile-sheet-list">
+      <button type="button" class="mobile-sheet-item" data-view="agents">
+        <span class="config-item-icon">
+          <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
+        </span>
+        <span class="config-item-text">
+          <strong>Agents Amaraki</strong>
+          <small>Exécutions en direct et historique</small>
+        </span>
+        <span class="badge" data-badge-mirror="navAgentCount">0</span>
+      </button>
+      <button type="button" class="mobile-sheet-item" data-view="quota">
+        <span class="config-item-icon">
+          <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
+        </span>
+        <span class="config-item-text">
+          <strong>Quota Antigravity</strong>
+          <small>Capacité comptes &amp; fenêtres 5h / 24h</small>
+        </span>
+      </button>
+      <button type="button" class="mobile-sheet-item" data-view="feature">
+        <span class="config-item-icon config-item-icon-accent">
+          <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        </span>
+        <span class="config-item-text">
+          <strong>Nouveau besoin</strong>
+          <small>Soumettre ou dicter une feature au PO</small>
+        </span>
+      </button>
+    </div>
+  </div>
+
   <div id="drawerBackdrop" class="drawer-backdrop" aria-hidden="true">
     <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
       <div class="drawer-header">
@@ -101,7 +323,9 @@
           <div id="drawerMetaTop" class="meta-inline"></div>
           <h2 id="drawerTitle"></h2>
         </div>
-        <button type="button" id="drawerCloseBtn" class="btn btn-icon" aria-label="Fermer">✕</button>
+        <button type="button" id="drawerCloseBtn" class="btn btn-icon" aria-label="Fermer">
+          <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
       </div>
       <div id="drawerBody" class="drawer-body"></div>
       <div id="drawerFooter" class="drawer-footer"></div>

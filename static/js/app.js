@@ -9,6 +9,7 @@ import {
   routeTitle,
   sameRoute,
 } from './router.js';
+import { initOpenObserveRum, trackRumAction, trackRumView } from './rum.js';
 import { resolveInitialRoute, state } from './state.js';
 import { createSyncManager } from './sync.js';
 import { initAgentsView, loadAgents, openAgentByParams } from './views/agents.js';
@@ -23,22 +24,25 @@ let currentRoute = resolveInitialRoute();
 let navDepth = 0;
 let syncManager = null;
 
+const MORE_SHEET_VIEWS = new Set(['agents', 'quota', 'feature']);
+
 function applyTheme(pref) {
   state.theme = pref;
   localStorage.setItem('theme_pref', pref);
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   const isDark = pref === 'dark' || (pref === 'auto' && prefersDark);
   document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-  const btn = document.getElementById('themeToggleBtn');
-  if (btn) {
-    btn.textContent = pref === 'dark' ? '🌙 Sombre' : pref === 'light' ? '☀️ Clair' : '🖥️ Auto';
-  }
-}
 
-function cycleTheme() {
-  const order = ['auto', 'dark', 'light'];
-  const next = order[(order.indexOf(state.theme) + 1) % order.length];
-  applyTheme(next);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', isDark ? '#080d17' : '#f4f7fb');
+  }
+
+  document.querySelectorAll('[data-theme-opt]').forEach((btn) => {
+    const active = btn.dataset.themeOpt === pref;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
 }
 
 function updateSyncBadge({ syncing, lastOkAt, errorStreak = 0 }) {
@@ -55,10 +59,51 @@ function updateSyncBadge({ syncing, lastOkAt, errorStreak = 0 }) {
     const t = new Date(lastOkAt).toLocaleTimeString('fr-FR', {
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit',
     });
     textEl.textContent = `Live · ${t}`;
   }
+}
+
+function updateRumBadge(status) {
+  const el = document.getElementById('rumStatusBadge');
+  if (!el) return;
+  el.className = 'lozenge';
+  if (status?.active) {
+    el.classList.add('lozenge-ok');
+    el.textContent = 'Actif';
+  } else if (status?.enabled) {
+    el.classList.add('lozenge-warn');
+    el.textContent = 'Hors ligne';
+  } else {
+    el.classList.add('lozenge-neutral');
+    el.textContent = 'Inactif';
+  }
+}
+
+function syncMirroredBadges() {
+  document.querySelectorAll('[data-badge-mirror]').forEach((el) => {
+    const src = document.getElementById(el.dataset.badgeMirror);
+    if (!src) return;
+    const val = (src.textContent || '0').trim();
+    el.textContent = val;
+    el.dataset.empty = val === '0' || val === '' ? '1' : '0';
+  });
+  const srcDot = document.getElementById('navAgentDot');
+  const mobileDot = document.getElementById('mobileMoreAgentDot');
+  if (srcDot && mobileDot) {
+    mobileDot.style.display = srcDot.style.display;
+  }
+}
+
+function observeBadgeMirrors() {
+  const targets = ['navPrCount', 'navIssueCount', 'navAgentCount', 'navPipelineCount', 'navAgentDot']
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+  const observer = new MutationObserver(syncMirroredBadges);
+  targets.forEach((node) => {
+    observer.observe(node, { childList: true, characterData: true, subtree: true, attributes: true });
+  });
+  syncMirroredBadges();
 }
 
 function drawerKey(drawer) {
@@ -83,10 +128,16 @@ function applyRoute(route) {
   state.view = target;
   localStorage.setItem('active_view', target);
   document.title = routeTitle(normalized);
+  trackRumView(target);
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  document.querySelectorAll('.nav-btn, .mobile-nav-btn[data-view], .mobile-sheet-item[data-view]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === target);
   });
+  const moreBtn = document.getElementById('mobileMoreBtn');
+  if (moreBtn) {
+    moreBtn.classList.toggle('active', MORE_SHEET_VIEWS.has(target));
+  }
+
   document.querySelectorAll('.view').forEach((sec) => {
     sec.classList.toggle('active', sec.id === `view-${target}`);
   });
@@ -172,8 +223,13 @@ function dismissOverlay() {
 
 async function refreshActiveView(forceRefresh = true) {
   const btn = document.getElementById('refreshBtn');
-  btn.disabled = true;
-  btn.textContent = 'Chargement...';
+  const label = btn?.querySelector('.btn-label');
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add('is-loading');
+  }
+  if (label) label.textContent = 'Sync...';
+  trackRumAction('refresh_view', { view: state.view });
   try {
     if (state.view === 'prs') {
       await syncManager.syncNow('prs', forceRefresh);
@@ -192,14 +248,23 @@ async function refreshActiveView(forceRefresh = true) {
       refreshFeatureView();
     }
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Actualiser';
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove('is-loading');
+    }
+    if (label) label.textContent = 'Actualiser';
   }
 }
 
 function bootstrap() {
   document.getElementById('ownerLabel').textContent = state.settings.owner;
   applyTheme(state.theme);
+  observeBadgeMirrors();
+
+  initOpenObserveRum({
+    owner: state.settings.owner,
+    onStatus: updateRumBadge,
+  });
 
   syncManager = createSyncManager({
     getActiveView: () => state.view,
@@ -213,6 +278,46 @@ function bootstrap() {
     onStatusChange: updateSyncBadge,
   });
 
+  const configBtn = document.getElementById('configMenuBtn');
+  const configMenu = document.getElementById('configMenu');
+  const configBackdrop = document.getElementById('configBackdrop');
+  const closeConfigMenu = () => {
+    configMenu?.classList.remove('open');
+    configBackdrop?.classList.remove('open');
+    configBtn?.setAttribute('aria-expanded', 'false');
+    configMenu?.setAttribute('aria-hidden', 'true');
+    configBackdrop?.setAttribute('aria-hidden', 'true');
+  };
+  const toggleConfigMenu = (evt) => {
+    evt?.stopPropagation();
+    closeMoreSheet();
+    const isOpen = configMenu.classList.toggle('open');
+    configBackdrop?.classList.toggle('open', isOpen);
+    configBtn?.setAttribute('aria-expanded', String(isOpen));
+    configMenu?.setAttribute('aria-hidden', String(!isOpen));
+    configBackdrop?.setAttribute('aria-hidden', String(!isOpen));
+  };
+
+  const moreBtn = document.getElementById('mobileMoreBtn');
+  const moreSheet = document.getElementById('mobileMoreSheet');
+  const moreBackdrop = document.getElementById('mobileMoreBackdrop');
+  const closeMoreSheet = () => {
+    moreSheet?.classList.remove('open');
+    moreBackdrop?.classList.remove('open');
+    moreBtn?.setAttribute('aria-expanded', 'false');
+    moreSheet?.setAttribute('aria-hidden', 'true');
+    moreBackdrop?.setAttribute('aria-hidden', 'true');
+  };
+  const toggleMoreSheet = (evt) => {
+    evt?.stopPropagation();
+    closeConfigMenu();
+    const isOpen = moreSheet.classList.toggle('open');
+    moreBackdrop?.classList.toggle('open', isOpen);
+    moreBtn?.setAttribute('aria-expanded', String(isOpen));
+    moreSheet?.setAttribute('aria-hidden', String(!isOpen));
+    moreBackdrop?.setAttribute('aria-hidden', String(!isOpen));
+  };
+
   initDrawer({
     onClose: () => dismissOverlay(),
   });
@@ -223,6 +328,8 @@ function bootstrap() {
       if (state.view === 'pipelines') syncManager.syncNow('pipelines', true);
     },
     onOpenModal: (id) => {
+      closeConfigMenu();
+      closeMoreSheet();
       const key = modalKeyFromId(id);
       if (key) {
         navigateTo({
@@ -237,6 +344,7 @@ function bootstrap() {
     },
     onCloseModal: () => dismissOverlay(),
   });
+
   initPrsView({
     onOpenPr: (owner, repo, number) =>
       navigateTo({
@@ -285,30 +393,38 @@ function bootstrap() {
     },
   });
 
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
+  document.getElementById('brandHomeLink')?.addEventListener('click', (evt) => {
+    evt.preventDefault();
+    closeConfigMenu();
+    closeMoreSheet();
+    navigateTo({ view: 'prs', tab: null, drawer: null, modal: null });
+  });
+
+  document.querySelectorAll('.nav-btn, .mobile-nav-btn[data-view], .mobile-sheet-item[data-view]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      closeConfigMenu();
+      closeMoreSheet();
       navigateTo({ view: btn.dataset.view, tab: null, drawer: null, modal: null });
     });
   });
 
-  document.getElementById('themeToggleBtn').addEventListener('click', cycleTheme);
-  document.getElementById('refreshBtn').addEventListener('click', () => refreshActiveView(true));
-
-  const ecoBtn = document.getElementById('ecoMenuBtn');
-  const ecoMenu = document.getElementById('ecoMenu');
-  const closeEco = () => {
-    ecoMenu?.classList.remove('open');
-    ecoBtn?.setAttribute('aria-expanded', 'false');
-    ecoMenu?.setAttribute('aria-hidden', 'true');
-  };
-  ecoBtn?.addEventListener('click', (evt) => {
-    evt.stopPropagation();
-    const isOpen = ecoMenu.classList.toggle('open');
-    ecoBtn.setAttribute('aria-expanded', String(isOpen));
-    ecoMenu.setAttribute('aria-hidden', String(!isOpen));
+  document.querySelectorAll('[data-theme-opt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyTheme(btn.dataset.themeOpt);
+      trackRumAction('change_theme', { theme: btn.dataset.themeOpt });
+    });
   });
+
+  document.getElementById('refreshBtn')?.addEventListener('click', () => refreshActiveView(true));
+  configBtn?.addEventListener('click', toggleConfigMenu);
+  document.getElementById('configMenuCloseBtn')?.addEventListener('click', closeConfigMenu);
+  configBackdrop?.addEventListener('click', closeConfigMenu);
+
+  moreBtn?.addEventListener('click', toggleMoreSheet);
+  moreBackdrop?.addEventListener('click', closeMoreSheet);
+
   document.addEventListener('click', (evt) => {
-    if (!evt.target.closest('#ecoWrap')) closeEco();
+    if (!evt.target.closest('#configWrap')) closeConfigMenu();
   });
 
   if (window.matchMedia) {
@@ -319,7 +435,8 @@ function bootstrap() {
 
   document.addEventListener('keydown', (evt) => {
     if (evt.key === 'Escape') {
-      closeEco();
+      closeConfigMenu();
+      closeMoreSheet();
       if (isDrawerOpen() || hasOpenModal()) {
         dismissOverlay();
       }

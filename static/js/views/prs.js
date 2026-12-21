@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { closeDrawer, openPrDrawer } from '../components/drawer.js';
 import { showToast } from '../components/toast.js';
+import { icon } from '../icons.js';
 import { state } from '../state.js';
 import { collectTagStats, esc, matchesTags, renderLabelPill, timeAgo } from '../utils.js';
 
@@ -51,9 +52,9 @@ export function initPrsView({ onOpenPr, onTabChange } = {}) {
     <div id="prBulkBar" class="bulk-bar">
       <span><strong id="prSelectedCount">0</strong> PR(s) sélectionnée(s)</span>
       <div class="bulk-actions">
-        <button type="button" class="btn btn-sm" data-bulk="launch">Contrôler &amp; Corriger 🤖</button>
-        <button type="button" class="btn btn-sm" data-bulk="approve">Approuver</button>
-        <button type="button" class="btn btn-sm" data-bulk="merge">Merger</button>
+        <button type="button" class="btn btn-sm" data-bulk="launch">${icon('bot', { size: 13 })} Contrôler &amp; Corriger</button>
+        <button type="button" class="btn btn-sm" data-bulk="approve">${icon('check', { size: 13 })} Approuver</button>
+        <button type="button" class="btn btn-sm" data-bulk="merge">${icon('git-merge', { size: 13 })} Merger</button>
         <button type="button" class="btn btn-sm" id="prClearSel">Annuler</button>
       </div>
     </div>
@@ -290,10 +291,10 @@ export function renderPrs() {
           </div>
         </div>
         <div class="row-actions">
-          <a class="btn btn-sm btn-ghost" href="${esc(pr.url)}" target="_blank" rel="noopener">GitHub ↗</a>
-          <button type="button" class="btn btn-sm" data-pr-action="launch" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">Contrôler &amp; Corriger 🤖</button>
-          <button type="button" class="btn btn-sm btn-approve" data-pr-action="approve" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">Approuver</button>
-          <button type="button" class="btn btn-sm btn-primary" data-pr-action="merge" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">Merger</button>
+          <a class="btn btn-sm btn-ghost" href="${esc(pr.url)}" target="_blank" rel="noopener">${icon('external-link', { size: 13 })} GitHub</a>
+          <button type="button" class="btn btn-sm" data-pr-action="launch" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">${icon('bot', { size: 13 })} Corriger</button>
+          <button type="button" class="btn btn-sm btn-approve" data-pr-action="approve" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">${icon('check', { size: 13 })} Approuver</button>
+          <button type="button" class="btn btn-sm btn-primary" data-pr-action="merge" data-owner="${esc(pr.owner)}" data-repo="${esc(pr.repo)}" data-number="${pr.number}">${icon('git-merge', { size: 13 })} Merger</button>
         </div>
       </div>`;
     })

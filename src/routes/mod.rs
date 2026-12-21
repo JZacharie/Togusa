@@ -51,7 +51,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/agents/avatars/{name}", get(agents::agent_avatar))
         .route("/pipelines", get(pipelines::list_pipelines))
         .route("/quota/antigravity", get(quota::antigravity_quota))
-        .route("/moshi/stt", post(moshi::stt));
+        .route("/moshi/stt", post(moshi::stt))
+        .route("/config/rum", get(health::rum_config));
 
     Router::new()
         .route("/healthz", get(health::healthz))

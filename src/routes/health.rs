@@ -21,3 +21,19 @@ pub async fn readyz(State(state): State<AppState>) -> Json<Value> {
         "owner": state.config.github_owner,
     }))
 }
+
+pub async fn rum_config(State(state): State<AppState>) -> Json<Value> {
+    let enabled = state.config.rum_enabled && state.config.rum_client_token.is_some();
+    Json(json!({
+        "enabled": enabled,
+        "clientToken": state.config.rum_client_token,
+        "site": state.config.rum_site,
+        "organizationIdentifier": state.config.rum_organization,
+        "applicationId": state.config.rum_application_id,
+        "service": state.config.rum_service,
+        "env": state.config.rum_env,
+        "version": env!("CARGO_PKG_VERSION"),
+        "apiVersion": state.config.rum_api_version,
+        "insecureHTTP": state.config.rum_insecure_http,
+    }))
+}
