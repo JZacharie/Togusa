@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { icon } from '../icons.js';
 import { state } from '../state.js';
 import { esc, renderLabelPill, timeAgo } from '../utils.js';
 
@@ -100,13 +101,13 @@ export async function openPrDrawer(owner, repo, number, { onAction }) {
 
     footerEl().innerHTML = `
       <div class="meta-inline">
-        <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">GitHub ↗</a>
-        <button type="button" class="btn btn-danger" data-drawer-pr-action="close">Fermer</button>
+        <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${icon('external-link', { size: 14 })} GitHub</a>
+        <button type="button" class="btn btn-danger" data-drawer-pr-action="close">${icon('x', { size: 14 })} Fermer</button>
       </div>
       <div class="meta-inline">
-        <button type="button" class="btn" data-drawer-pr-action="launch">Contrôler &amp; Corriger 🤖</button>
-        <button type="button" class="btn btn-approve" data-drawer-pr-action="approve">Approuver</button>
-        <button type="button" class="btn btn-primary" data-drawer-pr-action="merge">Valider &amp; Merger</button>
+        <button type="button" class="btn" data-drawer-pr-action="launch">${icon('bot', { size: 14 })} Corriger</button>
+        <button type="button" class="btn btn-approve" data-drawer-pr-action="approve">${icon('check', { size: 14 })} Approuver</button>
+        <button type="button" class="btn btn-primary" data-drawer-pr-action="merge">${icon('git-merge', { size: 14 })} Valider &amp; Merger</button>
       </div>
     `;
 
@@ -180,8 +181,8 @@ export async function openIssueDrawer(owner, repo, number, { onLaunch, onToggleT
       });
 
     footerEl().innerHTML = `
-      <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">GitHub ↗</a>
-      <button type="button" class="btn btn-primary" id="drawerLaunchBtn">Lancer sur Amaraki (${esc(state.settings.agent)})</button>
+      <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${icon('external-link', { size: 14 })} GitHub</a>
+      <button type="button" class="btn btn-primary" id="drawerLaunchBtn">${icon('rocket', { size: 14 })} Lancer sur Amaraki (${esc(state.settings.agent)})</button>
     `;
 
     document.getElementById('drawerLaunchBtn').addEventListener('click', (evt) => {

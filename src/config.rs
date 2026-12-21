@@ -19,6 +19,15 @@ pub struct Config {
     pub cache_ttl: Duration,
     pub http_timeout: Duration,
     pub log_format: LogFormat,
+    pub rum_enabled: bool,
+    pub rum_client_token: Option<String>,
+    pub rum_site: String,
+    pub rum_organization: String,
+    pub rum_application_id: String,
+    pub rum_service: String,
+    pub rum_env: String,
+    pub rum_api_version: String,
+    pub rum_insecure_http: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +71,16 @@ impl Config {
             _ => LogFormat::Json,
         };
 
+        let rum_client_token = env_opt("RUM_CLIENT_TOKEN");
+        let rum_enabled = env::var("RUM_ENABLED")
+            .ok()
+            .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+            .unwrap_or(rum_client_token.is_some());
+        let rum_insecure_http = env::var("RUM_INSECURE_HTTP")
+            .ok()
+            .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+            .unwrap_or(false);
+
         Ok(Self {
             host,
             port,
@@ -90,6 +109,15 @@ impl Config {
             cache_ttl: Duration::from_secs(cache_ttl_secs),
             http_timeout: Duration::from_secs(http_timeout_secs),
             log_format,
+            rum_enabled,
+            rum_client_token,
+            rum_site: env_or("RUM_SITE", "o2-openobserve.p.zacharie.org"),
+            rum_organization: env_or("RUM_ORGANIZATION_IDENTIFIER", "default"),
+            rum_application_id: env_or("RUM_APPLICATION_ID", "togusa-web"),
+            rum_service: env_or("RUM_SERVICE", "togusa"),
+            rum_env: env_or("RUM_ENV", "production"),
+            rum_api_version: env_or("RUM_API_VERSION", "v1"),
+            rum_insecure_http,
         })
     }
 

@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { showToast } from '../components/toast.js';
+import { icon } from '../icons.js';
 import { state } from '../state.js';
 import { esc } from '../utils.js';
 
@@ -84,11 +85,11 @@ export function initQuotaView() {
   root().innerHTML = `
     <div class="toolbar">
       <div class="meta-inline">
-        <h2 style="margin:0;font-size:16px;">Quota Google Antigravity</h2>
+        <h2 class="section-heading">${icon('gauge', { size: 18 })} Quota Google Antigravity</h2>
         <span class="muted small" id="quotaCheckedAt"></span>
       </div>
       <div class="meta-inline">
-        <button type="button" class="btn btn-sm" id="quotaRefreshBtn">Forcer l'actualisation</button>
+        <button type="button" class="btn btn-sm" id="quotaRefreshBtn">${icon('refresh', { size: 13 })} Actualiser</button>
       </div>
     </div>
     <div id="quotaContent"></div>
@@ -108,7 +109,7 @@ export async function loadQuota(refresh = false) {
     renderQuota();
     if (refresh) showToast('Quotas actualisés', 'success');
   } catch (err) {
-    if (el) el.innerHTML = `<div class="card empty-state">⚠️ ${esc(err.message)}</div>`;
+    if (el) el.innerHTML = `<div class="card empty-state">${icon('alert-triangle', { size: 22 })}<span>${esc(err.message)}</span></div>`;
   }
 }
 
@@ -123,13 +124,13 @@ function renderQuota() {
   }
 
   if (q.available === false && q.error) {
-    el.innerHTML = `<div class="card empty-state">⚠️ Quota indisponible : ${esc(q.error)}</div>`;
+    el.innerHTML = `<div class="card empty-state">${icon('alert-triangle', { size: 22 })}<span>Quota indisponible : ${esc(q.error)}</span></div>`;
     return;
   }
 
   const telemetryBannerHtml =
     q.telemetry_available === false && q.error
-      ? `<div class="card card-padded" style="margin-bottom:14px;border-color:var(--amber);">⚠️ Télémétrie OpenObserve dégradée : ${esc(q.error)}</div>`
+      ? `<div class="card card-padded meta-inline" style="margin-bottom:14px;border-color:var(--amber);">${icon('alert-triangle', { size: 16 })} <span>Télémétrie OpenObserve dégradée : ${esc(q.error)}</span></div>`
       : '';
 
   const accounts = Array.isArray(q.accounts) ? q.accounts : [];

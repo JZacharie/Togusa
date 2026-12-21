@@ -1,5 +1,7 @@
 import { api } from '../api.js';
 import { showToast } from '../components/toast.js';
+import { icon } from '../icons.js';
+import { trackRumAction } from '../rum.js';
 import { state } from '../state.js';
 import { esc } from '../utils.js';
 
@@ -18,87 +20,116 @@ const PROMOTE_REPOS = [
 
 export function initReportsView({ onGoToAgents }) {
   const repoOptions = PROMOTE_REPOS.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+  const isDesktop = window.matchMedia && window.matchMedia('(min-width: 769px)').matches;
 
   root().innerHTML = `
     <div class="toolbar">
       <div class="meta-inline">
-        <h2 style="margin:0;font-size:16px;">Pilotage Agents &amp; Rapports Journaliers</h2>
+        <h2 class="section-heading">${icon('file-bar-chart', { size: 18 })} Pilotage &amp; Rapports Journaliers</h2>
       </div>
       <div class="meta-inline">
-        <button type="button" class="btn btn-sm" id="goAgentsFromReportsBtn">Suivi Agents ↗</button>
+        <button type="button" class="btn btn-sm" id="goAgentsFromReportsBtn">${icon('bot', { size: 14 })} Suivi Agents</button>
       </div>
     </div>
 
-    <div class="actions-grid">
-      <div class="action-card">
-        <div>
-          <h3>🧭 Planification (PO)</h3>
-          <p>Trie les issues JZacharie, estime temps &amp; tokens OpenObserve.</p>
-        </div>
-        <button type="button" class="btn btn-sm btn-primary" id="actPlanBtn">Lancer Planification</button>
-      </div>
+    <details class="actions-panel" id="reportsActionsPanel" ${isDesktop ? 'open' : ''}>
+      <summary class="actions-panel-summary">
+        <span class="meta-inline">
+          ${icon('zap', { size: 16 })}
+          <span>Actions d'orchestration Agents</span>
+          <span class="badge">5</span>
+        </span>
+        ${icon('chevron-down', { size: 16, className: 'actions-chevron' })}
+      </summary>
 
-      <div class="action-card">
-        <div>
-          <h3>📝 Reporting Journalier</h3>
-          <p>Génère et publie le rapport du jour (PRs, modules, sécurité).</p>
+      <div class="actions-grid">
+        <div class="action-card">
+          <div class="action-card-head">
+            <span class="action-icon">${icon('compass', { size: 16 })}</span>
+            <div>
+              <h3>Planification (PO)</h3>
+              <p>Trie les issues JZacharie, estime temps &amp; tokens OpenObserve.</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="actPlanBtn">${icon('play', { size: 13 })} Lancer Planification</button>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" id="actReportBtn">Générer Rapport</button>
-      </div>
 
-      <div class="action-card">
-        <div>
-          <h3>📰 News &amp; Replanification</h3>
-          <p>Lit les news, alertes CVE, OpenObserve et replanifie les issues.</p>
+        <div class="action-card">
+          <div class="action-card-head">
+            <span class="action-icon">${icon('file-text', { size: 16 })}</span>
+            <div>
+              <h3>Reporting Journalier</h3>
+              <p>Génère et publie le rapport du jour (PRs, modules, sécurité).</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" id="actReportBtn">${icon('sparkles', { size: 13 })} Générer Rapport</button>
         </div>
-        <button type="button" class="btn btn-sm" id="actNewsBtn">Veille &amp; Replanifier</button>
-      </div>
 
-      <div class="action-card">
-        <div>
-          <h3>✅ Valider les Tests (QA)</h3>
-          <p>Vérifie tests unitaires, linters et workflows CI avant prod.</p>
+        <div class="action-card">
+          <div class="action-card-head">
+            <span class="action-icon action-icon-warn">${icon('newspaper', { size: 16 })}</span>
+            <div>
+              <h3>News &amp; Replanification</h3>
+              <p>Lit les news, alertes CVE, OpenObserve et replanifie les issues.</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm" id="actNewsBtn">${icon('refresh', { size: 13 })} Veille &amp; Replanifier</button>
         </div>
-        <div class="meta-inline">
-          <select id="qaRepoSelect" style="flex:1;min-width:110px;">
-            <option value="">Tous Section 9</option>
-            ${repoOptions}
-          </select>
-          <button type="button" class="btn btn-sm btn-approve" id="actQaBtn">Valider Tests</button>
+
+        <div class="action-card">
+          <div class="action-card-head">
+            <span class="action-icon action-icon-ok">${icon('shield-check', { size: 16 })}</span>
+            <div>
+              <h3>Valider les Tests (QA)</h3>
+              <p>Vérifie tests unitaires, linters et workflows CI avant prod.</p>
+            </div>
+          </div>
+          <div class="action-card-controls">
+            <select id="qaRepoSelect" aria-label="Dépôt à tester">
+              <option value="">Tous Section 9</option>
+              ${repoOptions}
+            </select>
+            <button type="button" class="btn btn-sm btn-approve" id="actQaBtn">${icon('check', { size: 13 })} Valider</button>
+          </div>
+        </div>
+
+        <div class="action-card">
+          <div class="action-card-head">
+            <span class="action-icon action-icon-danger">${icon('rocket', { size: 16 })}</span>
+            <div>
+              <h3>Bascule dev → prod</h3>
+              <p>Promeut un service validé de <code>dev</code> vers <code>prod</code> (PR + GitOps).</p>
+            </div>
+          </div>
+          <div class="action-card-controls">
+            <select id="promoteRepoSelect" aria-label="Dépôt à promouvoir">
+              ${repoOptions}
+            </select>
+            <button type="button" class="btn btn-sm btn-danger" id="actPromoteBtn">${icon('rocket', { size: 13 })} Prod</button>
+          </div>
         </div>
       </div>
+    </details>
 
-      <div class="action-card">
-        <div>
-          <h3>🚀 Bascule dev → prod</h3>
-          <p>Promeut un service validé de <code>dev</code> vers <code>prod</code> (PR + GitOps).</p>
-        </div>
-        <div class="meta-inline">
-          <select id="promoteRepoSelect" style="flex:1;min-width:110px;">
-            ${repoOptions}
-          </select>
-          <button type="button" class="btn btn-sm btn-danger" id="actPromoteBtn">Basculer Prod</button>
-        </div>
-      </div>
-    </div>
-
-    <div id="actionBanner" class="result-banner" style="margin-bottom:16px;">
+    <div id="actionBanner" class="result-banner" style="margin-bottom:14px;">
       <div id="actionBannerText"></div>
-      <button type="button" class="btn btn-sm btn-approve" id="actionBannerAgentsBtn">Voir dans Agents</button>
+      <button type="button" class="btn btn-sm btn-approve" id="actionBannerAgentsBtn">${icon('bot', { size: 14 })} Voir dans Agents</button>
     </div>
 
-    <div class="toolbar">
+    <div class="report-controls-bar">
       <div class="meta-inline">
-        <label for="reportDateSelect" class="small" style="font-weight:600;">Rapport du :</label>
+        <label for="reportDateSelect" class="small meta-inline" style="font-weight:650;">
+          ${icon('calendar', { size: 14 })} Rapport :
+        </label>
         <select id="reportDateSelect"><option value="">Dernier rapport</option></select>
         <span class="muted small" id="reportGeneratedMeta"></span>
       </div>
       <div class="meta-inline">
-        <div class="pill-tabs" id="reportLangTabs">
+        <div class="pill-tabs" id="reportLangTabs" style="width:auto;">
           <button type="button" class="pill-tab ${state.reportLang === 'fr' ? 'active' : ''}" data-rlang="fr">FR</button>
           <button type="button" class="pill-tab ${state.reportLang === 'en' ? 'active' : ''}" data-rlang="en">EN</button>
         </div>
-        <button type="button" class="btn btn-sm" id="reportRefreshBtn">Actualiser</button>
+        <button type="button" class="btn btn-sm" id="reportRefreshBtn">${icon('refresh', { size: 13 })} Actualiser</button>
       </div>
     </div>
 
@@ -109,9 +140,10 @@ export function initReportsView({ onGoToAgents }) {
   document.getElementById('actionBannerAgentsBtn').addEventListener('click', onGoToAgents);
 
   const runAgentAction = async (btn, label, fn) => {
-    const orig = btn.textContent;
+    const origHtml = btn.innerHTML;
     btn.disabled = true;
     btn.textContent = 'Envoi...';
+    trackRumAction('trigger_report_action', { label });
     try {
       const res = await fn();
       const jobId = res.job_id || '';
@@ -126,7 +158,7 @@ export function initReportsView({ onGoToAgents }) {
       showToast(err.message, 'error');
     } finally {
       btn.disabled = false;
-      btn.textContent = orig;
+      btn.innerHTML = origHtml;
     }
   };
 
@@ -186,7 +218,9 @@ export async function loadReports(date = '') {
     updateDateSelect(data.dates || [], data.date || '');
     renderReport();
   } catch (err) {
-    if (el) el.innerHTML = `<div class="card empty-state">⚠️ ${esc(err.message)}</div>`;
+    if (el) {
+      el.innerHTML = `<div class="card empty-state">${icon('alert-triangle', { size: 22 })}<span>${esc(err.message)}</span></div>`;
+    }
   }
 }
 
@@ -281,14 +315,14 @@ function renderReportItems(items, emptyText, lang = 'fr') {
 
       return `
         <div class="report-item">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div class="meta-inline" style="gap:6px;">
             ${repo ? `<span class="repo-tag">${esc(repo)}</span>` : ''}
             ${type ? `<span class="lozenge lozenge-neutral">${esc(type)}</span>` : ''}
-            ${title ? `<strong>${esc(title)}</strong>` : ''}
+            ${title ? `<span class="report-item-title">${esc(title)}</span>` : ''}
           </div>
-          ${summary && summary !== title ? `<div class="muted small" style="margin-top:4px;line-height:1.45;">${esc(summary)}</div>` : ''}
-          ${qpgLines ? `<div class="small" style="margin-top:5px;line-height:1.45;display:flex;flex-direction:column;gap:2px;">${qpgLines}</div>` : ''}
-          ${links ? `<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${links}</div>` : ''}
+          ${summary && summary !== title ? `<div class="report-item-desc">${esc(summary)}</div>` : ''}
+          ${qpgLines ? `<div class="small" style="margin-top:6px;line-height:1.5;display:flex;flex-direction:column;gap:3px;">${qpgLines}</div>` : ''}
+          ${links ? `<div class="meta-inline" style="margin-top:7px;gap:6px;">${links}</div>` : ''}
         </div>`;
     })
     .join('');
@@ -307,9 +341,9 @@ function renderReport() {
           emptyAll: 'No daily report published yet. Click "Générer Rapport" or POST /api/reports/daily.',
           generated: 'Generated',
           reposLabel: 'Impacted repositories:',
-          s1: '1. New Features (Functional Summary)',
-          s2: '2. Module Updates (Technical Summary)',
-          s3: '3. Security & Constraints Improvements',
+          s1: 'New Features (Functional Summary)',
+          s2: 'Module Updates (Technical Summary)',
+          s3: 'Security & Constraints Improvements',
           emptySection: 'No entries for this section.',
         }
       : {
@@ -317,15 +351,15 @@ function renderReport() {
             'Aucun rapport journalier publié pour le moment. Cliquez sur « Générer Rapport » ou envoyez un POST /api/reports/daily.',
           generated: 'Généré le',
           reposLabel: 'Dépôts impactés :',
-          s1: '1. Nouvelles Features (Résumé fonctionnel)',
-          s2: '2. Évolutions de Modules (Résumé technique)',
-          s3: '3. Améliorations Sécurité & Contraintes',
+          s1: 'Nouvelles Features (Fonctionnel)',
+          s2: 'Évolutions de Modules (Technique)',
+          s3: 'Sécurité & Contraintes',
           emptySection: 'Aucun élément pour cette section.',
         };
 
   if (!data || !data.report) {
     if (metaEl) metaEl.textContent = '';
-    el.innerHTML = `<div class="card empty-state">${esc(i18n.emptyAll)}</div>`;
+    el.innerHTML = `<div class="card empty-state">${icon('file-text', { size: 22 })}<span>${esc(i18n.emptyAll)}</span></div>`;
     return;
   }
 
@@ -371,19 +405,19 @@ function renderReport() {
   const summaryTitle = lang === 'en' ? 'Executive Summary' : 'Résumé exécutif';
 
   el.innerHTML = `
-    <div class="card card-padded" style="margin-bottom:12px;">
+    <div class="card card-padded" style="margin-bottom:14px;">
       <div class="meta-inline" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <div class="meta-inline" style="flex-wrap:wrap;gap:6px;">
-          <span class="muted small" style="font-weight:600;">${esc(i18n.reposLabel)}</span>
+          <span class="muted small" style="font-weight:650;">${esc(i18n.reposLabel)}</span>
           ${reposHtml || '<span class="muted small">—</span>'}
         </div>
         <div class="meta-inline" style="flex-wrap:wrap;gap:6px;">${statsHtml}</div>
       </div>
       ${
         execSummary
-          ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border, rgba(255,255,255,0.08));">
-               <div class="small" style="font-weight:600;margin-bottom:4px;">🧭 ${esc(summaryTitle)}</div>
-               <div class="small" style="line-height:1.5;white-space:pre-line;">${esc(execSummary)}</div>
+          ? `<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+               <div class="small meta-inline" style="font-weight:650;margin-bottom:6px;gap:6px;">${icon('compass', { size: 14 })} ${esc(summaryTitle)}</div>
+               <div class="small" style="line-height:1.55;white-space:pre-line;max-width:72ch;">${esc(execSummary)}</div>
              </div>`
           : ''
       }
@@ -391,21 +425,21 @@ function renderReport() {
     <div class="report-sections">
       <section class="report-section">
         <div class="report-section-header">
-          <div class="report-section-title">✨ ${esc(i18n.s1)}</div>
+          <div class="report-section-title">${icon('sparkles', { size: 16 })} ${esc(i18n.s1)}</div>
           <span class="lozenge lozenge-ok">${(block.features || []).length}</span>
         </div>
         <div class="report-items">${renderReportItems(block.features, i18n.emptySection, lang)}</div>
       </section>
       <section class="report-section">
         <div class="report-section-header">
-          <div class="report-section-title">🧩 ${esc(i18n.s2)}</div>
+          <div class="report-section-title">${icon('layers', { size: 16 })} ${esc(i18n.s2)}</div>
           <span class="lozenge lozenge-p2">${(block.modules || []).length}</span>
         </div>
         <div class="report-items">${renderReportItems(block.modules, i18n.emptySection, lang)}</div>
       </section>
       <section class="report-section">
         <div class="report-section-header">
-          <div class="report-section-title">🛡️ ${esc(i18n.s3)}</div>
+          <div class="report-section-title">${icon('shield', { size: 16 })} ${esc(i18n.s3)}</div>
           <span class="lozenge lozenge-p1">${(block.security || []).length}</span>
         </div>
         <div class="report-items">${renderReportItems(block.security, i18n.emptySection, lang)}</div>
