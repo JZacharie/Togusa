@@ -14,6 +14,7 @@ pub mod reports;
 use crate::state::AppState;
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     http::{HeaderValue, header},
     routing::{get, post},
 };
@@ -52,7 +53,19 @@ pub fn build_router(state: AppState) -> Router {
         .route("/agents/avatars/{name}", get(agents::agent_avatar))
         .route("/pipelines", get(pipelines::list_pipelines))
         .route("/quota/antigravity", get(quota::antigravity_quota))
-        .route("/moshi/stt", post(moshi::stt))
+        .route("/moshi/stt", post(moshi::stt).layer(DefaultBodyLimit::max(16 * 1024 * 1024)))
+        .route("/moshi/bmad/repos", get(moshi::bmad_repos))
+        .route("/moshi/bmad/interview", post(moshi::bmad_interview))
+        .route("/moshi/bmad/draft", post(moshi::bmad_draft))
+        .route("/moshi/bmad/create", post(moshi::bmad_create))
+        .route(
+            "/moshi/bmad/attachments",
+            post(moshi::bmad_attachments).layer(DefaultBodyLimit::max(20 * 1024 * 1024)),
+        )
+        .route(
+            "/moshi/bmad/images",
+            post(moshi::bmad_images).layer(DefaultBodyLimit::max(20 * 1024 * 1024)),
+        )
         .route("/homoji/catalog", get(homoji::get_catalog))
         .route(
             "/homoji/prs",

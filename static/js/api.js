@@ -150,4 +150,55 @@ export const api = {
     }
     return data;
   },
+  bmadRepos(refresh = false) {
+    const qs = refresh ? '?refresh=1' : '';
+    return request(`/api/moshi/bmad/repos${qs}`);
+  },
+  bmadInterview(payload) {
+    return request('/api/moshi/bmad/interview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  bmadDraft(payload) {
+    return request('/api/moshi/bmad/draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  bmadCreate(payload) {
+    return request('/api/moshi/bmad/create', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async bmadUploadAttachment(file, hint = '') {
+    const form = new FormData();
+    form.append('file', file);
+    if (hint) form.append('hint', hint);
+    const resp = await fetch('/api/moshi/bmad/attachments', {
+      method: 'POST',
+      body: form,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || `Erreur upload pièce jointe (${resp.status})`);
+    }
+    return data;
+  },
+  async bmadUploadImage(file) {
+    const ext = ((file.type && file.type.split('/')[1]) || 'png').replace('jpeg', 'jpg');
+    const fname = file.name && file.name !== 'image.png' ? file.name : `pasted-${Date.now()}.${ext}`;
+    const form = new FormData();
+    form.append('file', file, fname);
+    const resp = await fetch('/api/moshi/bmad/images', {
+      method: 'POST',
+      body: form,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || `Erreur upload image (${resp.status})`);
+    }
+    return data;
+  },
 };

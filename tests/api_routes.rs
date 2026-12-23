@@ -509,3 +509,62 @@ async fn homoji_pr_propagates_github_error_and_records_failure() {
     let audit: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(audit["entries"][0]["status"], "error");
 }
+
+#[tokio::test]
+async fn bmad_endpoints_validate_required_payload_fields() {
+    let app = test_app();
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/moshi/bmad/interview")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"history":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/moshi/bmad/draft")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/moshi/bmad/create")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"repo":"JZacharie/Togusa","title":"","body":""}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/moshi/bmad/attachments")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}

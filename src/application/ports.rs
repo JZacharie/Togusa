@@ -104,12 +104,27 @@ pub trait DailyReportRepository: Send + Sync {
     fn save_store(&self, store: &DailyReportsStore) -> Result<(), AppError>;
 }
 
-/// Outbound port for Moshi Speech-to-Text transcription.
+/// Outbound port for Moshi Speech-to-Text and BMAD issue interview endpoints.
 pub trait MoshiPort: Send + Sync {
     fn transcribe<'a>(
         &'a self,
         audio: &'a [u8],
         content_type: &'a str,
         language: &'a str,
+    ) -> BoxFuture<'a, Result<Value, AppError>>;
+
+    fn bmad_repos(&self, refresh: bool) -> BoxFuture<'_, Result<Value, AppError>>;
+
+    fn bmad_interview(&self, payload: Value) -> BoxFuture<'_, Result<Value, AppError>>;
+
+    fn bmad_draft(&self, payload: Value) -> BoxFuture<'_, Result<Value, AppError>>;
+
+    fn bmad_create(&self, payload: Value) -> BoxFuture<'_, Result<Value, AppError>>;
+
+    fn bmad_upload<'a>(
+        &'a self,
+        endpoint: &'a str,
+        body: &'a [u8],
+        content_type: &'a str,
     ) -> BoxFuture<'a, Result<Value, AppError>>;
 }
