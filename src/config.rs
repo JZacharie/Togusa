@@ -28,6 +28,10 @@ pub struct Config {
     pub rum_env: String,
     pub rum_api_version: String,
     pub rum_insecure_http: bool,
+    pub homoji_target_repo: String,
+    pub homoji_base_branch: String,
+    pub homoji_asset_dir: String,
+    pub homoji_catalog_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,11 +85,20 @@ impl Config {
             .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
             .unwrap_or(false);
 
+        let github_owner = env_or("GITHUB_OWNER", "JZacharie");
+        let default_homoji_repo = format!("{github_owner}/Togusa");
+        let homoji_target_repo = env_or("HOMOJI_TARGET_REPO", &default_homoji_repo);
+        let homoji_base_branch = env_or("HOMOJI_BASE_BRANCH", "main");
+        let homoji_asset_dir = env_or("HOMOJI_ASSET_DIR", "assets/homoji")
+            .trim_matches('/')
+            .to_string();
+        let homoji_catalog_path = env_opt("HOMOJI_CATALOG_PATH");
+
         Ok(Self {
             host,
             port,
             base_url: trim_trailing_slash(&env_or("BASE_URL", "https://togusa.p.zacharie.org")),
-            github_owner: env_or("GITHUB_OWNER", "JZacharie"),
+            github_owner,
             github_api_base: trim_trailing_slash(&env_or(
                 "GITHUB_API_BASE",
                 "https://api.github.com",
@@ -118,6 +131,10 @@ impl Config {
             rum_env: env_or("RUM_ENV", "production"),
             rum_api_version: env_or("RUM_API_VERSION", "v1"),
             rum_insecure_http,
+            homoji_target_repo,
+            homoji_base_branch,
+            homoji_asset_dir,
+            homoji_catalog_path,
         })
     }
 

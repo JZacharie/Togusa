@@ -2,6 +2,7 @@ pub mod agents;
 pub mod amaraki;
 pub mod assets;
 pub mod health;
+pub mod homoji;
 pub mod issues;
 pub mod jira;
 pub mod moshi;
@@ -52,11 +53,22 @@ pub fn build_router(state: AppState) -> Router {
         .route("/pipelines", get(pipelines::list_pipelines))
         .route("/quota/antigravity", get(quota::antigravity_quota))
         .route("/moshi/stt", post(moshi::stt))
+        .route("/homoji/catalog", get(homoji::get_catalog))
+        .route(
+            "/homoji/prs",
+            get(homoji::list_homoji_prs).post(homoji::create_homoji_pr),
+        )
+        .route(
+            "/homoji/prs/{owner}/{repo}/{number}",
+            get(homoji::get_homoji_pr_status),
+        )
+        .route("/homoji/audit", get(homoji::list_homoji_audit))
         .route("/config/rum", get(health::rum_config));
 
     Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
+        .route("/metrics", get(homoji::metrics))
         .route("/atlassian-connect.json", get(jira::descriptor))
         .route("/", get(assets::index))
         .route("/index.html", get(assets::index))

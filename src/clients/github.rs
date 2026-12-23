@@ -1,3 +1,6 @@
+use crate::domain::homoji::{
+    CreatedPrInfo, HomojiPrCreationParams, HomojiPrStatus, PrStatusInfo,
+};
 use crate::domain::issue::{
     IssueComment, IssueDetails, IssueSummary, extract_label_prefix, parse_plan_estimate,
     priority_rank, status_rank,
@@ -595,6 +598,197 @@ impl GitHubClient {
             "total": all_runs.len(),
             "runs": all_runs,
         }))
+    }
+
+    pub async fn create_homoji_pr(
+        &self,
+        token: &str,
+        owner: &str,
+        repo: &str,
+        params: HomojiPrCreationParams,
+    ) -> Result<CreatedPrInfo, AppError> {
+        use base64::Engine;
+
+        let owner_enc = encode(owner);
+        let repo_enc = encode(repo);
+        let base_enc = encode(&params.base_branch);
+
+        // 1. Resolve base branch HEAD SHA.
+        let ref_url = format!(
+            "{}/repos/{owner_enc}/{repo_enc}/git/ref/heads/{base_enc}",
+            self.api_base
+        );
+        let base_ref: Value = self
+            .request_json(Method::GET, &ref_url, Some(token), None)
+            .await?;
+        let base_sha = base_ref
+            .pointer("/object/sha")
+            .and_then(Value::as_str)
+            .ok_or_else(|| AppError::Upstream {
+                status: StatusCode::BAD_GATEWAY,
+                message: format!(
+                    "Réponse GitHub invalide lors de la lecture de la branche '{}'.",
+                    params.base_branch
+                ),
+                details: None,
+            })?;
+
+        // 2. Create a new feature branch.
+        let create_ref_url = format!(
+            "{}/repos/{owner_enc}/{repo_enc}/git/refs",
+            self.api_base
+        );
+        let create_ref_body = json!({
+            "ref": format!("refs/heads/{}", params.branch_name),
+            "sha": base_sha,
+        });
+        let _: Value = self
+            .request_json(Method::POST, &create_ref_url, Some(token), Some(create_ref_body))
+            .await?;
+
+        // 3. Check if the target file already exists (for updates).
+        let encoded_path = params
+            .asset_path
+            .split('/')
+            .map(|seg| encode(seg).into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        let contents_url = format!(
+            "{}/repos/{owner_enc}/{repo_enc}/contents/{encoded_path}",
+            self.api_base
+        );
+        let existing_sha = match self
+            .request_json::<Value>(
+                Method::GET,
+                &format!("{contents_url}?ref={}", encode(&params.branch_name)),
+                Some(token),
+                None,
+            )
+            .await
+        {
+            Ok(v) => v.get("sha").and_then(Value::as_str).map(ToString::to_string),
+            Err(AppError::Upstream { status, .. }) if status == StatusCode::NOT_FOUND => None,
+            Err(e) => return Err(e),
+        };
+
+        // 4. Commit the homoji asset manifest to the new branch.
+        let content_b64 = base64::engine::general_purpose::STANDARD.encode(params.asset_content);
+        let mut put_body = json!({
+            "message": params.commit_message,
+            "content": content_b64,
+            "branch": params.branch_name,
+        });
+        if let Some(sha) = existing_sha
+            && let Some(obj) = put_body.as_object_mut()
+        {
+            obj.insert("sha".to_string(), Value::String(sha));
+        }
+        let _: Value = self
+            .request_json(Method::PUT, &contents_url, Some(token), Some(put_body))
+            .await?;
+
+        // 5. Create the Pull Request.
+        let pulls_url = format!("{}/repos/{owner_enc}/{repo_enc}/pulls", self.api_base);
+        let pr_body = json!({
+            "title": params.pr_title,
+            "head": params.branch_name,
+            "base": params.base_branch,
+            "body": params.pr_body,
+        });
+        let created_pr: Value = self
+            .request_json(Method::POST, &pulls_url, Some(token), Some(pr_body))
+            .await?;
+
+        let pr_number = created_pr
+            .get("number")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| AppError::Upstream {
+                status: StatusCode::BAD_GATEWAY,
+                message: "Réponse GitHub invalide : numéro de PR manquant.".to_string(),
+                details: None,
+            })?;
+        let pr_url = created_pr
+            .get("html_url")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+
+        // 6. Best-effort reviewer assignment (do not fail the created PR if GitHub rejects e.g. self-review).
+        let mut reviewer_warning = None;
+        if !params.reviewers.is_empty() {
+            let reviewers_url = format!(
+                "{}/repos/{owner_enc}/{repo_enc}/pulls/{pr_number}/requested_reviewers",
+                self.api_base
+            );
+            let rev_body = json!({ "reviewers": params.reviewers });
+            if let Err(err) = self
+                .request_json::<Value>(Method::POST, &reviewers_url, Some(token), Some(rev_body))
+                .await
+            {
+                tracing::warn!(
+                    owner = %owner,
+                    repo = %repo,
+                    pr_number,
+                    error = %err,
+                    "failed to assign reviewers to homoji PR"
+                );
+                reviewer_warning = Some(format!(
+                    "PR créée, mais impossible d'assigner certains reviewers : {err}"
+                ));
+            }
+        }
+
+        Ok(CreatedPrInfo {
+            pr_number,
+            pr_url,
+            status: HomojiPrStatus::Open,
+            reviewer_warning,
+        })
+    }
+
+    pub async fn get_pr_status(
+        &self,
+        token: Option<&str>,
+        owner: &str,
+        repo: &str,
+        number: u64,
+    ) -> Result<PrStatusInfo, AppError> {
+        let url = format!(
+            "{}/repos/{}/{}/pulls/{number}",
+            self.api_base,
+            encode(owner),
+            encode(repo)
+        );
+        let pr: Value = self.request_json(Method::GET, &url, token, None).await?;
+        let merged = pr.get("merged").and_then(Value::as_bool).unwrap_or(false);
+        let state = pr.get("state").and_then(Value::as_str).unwrap_or("open");
+        let status = if merged {
+            HomojiPrStatus::Merged
+        } else if state.eq_ignore_ascii_case("closed") {
+            HomojiPrStatus::Closed
+        } else {
+            HomojiPrStatus::Open
+        };
+
+        Ok(PrStatusInfo {
+            pr_number: pr.get("number").and_then(Value::as_u64).unwrap_or(number),
+            pr_url: pr
+                .get("html_url")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            status,
+            title: pr
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            updated_at: pr
+                .get("updated_at")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        })
     }
 }
 
