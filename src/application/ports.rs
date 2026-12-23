@@ -1,4 +1,5 @@
 use crate::domain::amaraki::AmarakiTriggerPayload;
+use crate::domain::homoji::{CreatedPrInfo, HomojiPrCreationParams, PrStatusInfo};
 use crate::domain::issue::{IssueDetails, IssueSummary};
 use crate::domain::pr::{PullRequestDetails, PullRequestSummary};
 use crate::domain::report::DailyReportsStore;
@@ -70,6 +71,22 @@ pub trait GitHubPort: Send + Sync {
         token: Option<&'a str>,
         owner: &'a str,
     ) -> BoxFuture<'a, Result<Value, AppError>>;
+
+    fn create_homoji_pr<'a>(
+        &'a self,
+        token: &'a str,
+        owner: &'a str,
+        repo: &'a str,
+        params: HomojiPrCreationParams,
+    ) -> BoxFuture<'a, Result<CreatedPrInfo, AppError>>;
+
+    fn get_pr_status<'a>(
+        &'a self,
+        token: Option<&'a str>,
+        owner: &'a str,
+        repo: &'a str,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrStatusInfo, AppError>>;
 }
 
 /// Outbound port for Amaraki orchestration, jobs, avatars, and quota.

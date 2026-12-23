@@ -7,6 +7,9 @@ use crate::application::ports::{
 use crate::clients::amaraki::AmarakiClient;
 use crate::clients::github::GitHubClient;
 use crate::config::Config;
+use crate::domain::homoji::{
+    HomojiAsset, HomojiAuditEntry, HomojiMetrics, HomojiPrRecord, load_catalog,
+};
 use crate::domain::issue::IssueSummary;
 use crate::domain::pr::PullRequestSummary;
 use reqwest::Client;
@@ -28,6 +31,10 @@ pub struct AppState {
     pub issue_cache: EphemeralCache<(u64, Vec<IssueSummary>)>,
     pub pipelines_cache: EphemeralCache<Value>,
     pub quota_cache: EphemeralCache<Value>,
+    pub homoji_catalog: Arc<Vec<HomojiAsset>>,
+    pub homoji_prs: Arc<RwLock<Vec<HomojiPrRecord>>>,
+    pub homoji_audit: Arc<RwLock<Vec<HomojiAuditEntry>>>,
+    pub homoji_metrics: Arc<HomojiMetrics>,
 }
 
 impl AppState {
@@ -57,6 +64,7 @@ impl AppState {
         ));
         let reports_repo: Arc<dyn DailyReportRepository> =
             Arc::new(FsDailyReportRepository::new(&config.data_dir));
+        let homoji_catalog = Arc::new(load_catalog(config.homoji_catalog_path.as_deref()));
         let ttl = config.cache_ttl;
 
         Ok(Self {
@@ -70,6 +78,10 @@ impl AppState {
             issue_cache: EphemeralCache::new(ttl),
             pipelines_cache: EphemeralCache::new(ttl),
             quota_cache: EphemeralCache::new(Duration::from_secs(30)),
+            homoji_catalog,
+            homoji_prs: Arc::new(RwLock::new(Vec::new())),
+            homoji_audit: Arc::new(RwLock::new(Vec::new())),
+            homoji_metrics: Arc::new(HomojiMetrics::default()),
         })
     }
 

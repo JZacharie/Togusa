@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { closeDrawer, openPrDrawer } from '../components/drawer.js';
+import { openHomojiModal } from '../components/homoji_modal.js';
 import { showToast } from '../components/toast.js';
 import { icon } from '../icons.js';
 import { state } from '../state.js';
@@ -44,6 +45,7 @@ export function initPrsView({ onOpenPr, onTabChange } = {}) {
           <option value="oldest">Anciennes</option>
           <option value="repo">Dépôt (A-Z)</option>
         </select>
+        <button type="button" id="openHomojiModalBtn" class="btn btn-sm btn-primary">${icon('sparkles', { size: 13 })} Create Homoji PR</button>
       </div>
     </div>
 
@@ -95,6 +97,10 @@ export function initPrsView({ onOpenPr, onTabChange } = {}) {
   document.getElementById('prClearSel').addEventListener('click', () => {
     state.selectedPrs.clear();
     renderPrs();
+  });
+
+  document.getElementById('openHomojiModalBtn')?.addEventListener('click', () => {
+    openHomojiModal();
   });
 
   document.querySelectorAll('#prBulkBar [data-bulk]').forEach((btn) => {

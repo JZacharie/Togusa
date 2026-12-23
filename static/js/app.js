@@ -1,4 +1,5 @@
 import { closeDrawer, initDrawer, isDrawerOpen } from './components/drawer.js';
+import { initHomojiModal } from './components/homoji_modal.js';
 import { closeAllModals, hasOpenModal, initModals, openModal } from './components/modals.js';
 import {
   VALID_VIEWS,
@@ -321,6 +322,7 @@ function bootstrap() {
   initDrawer({
     onClose: () => dismissOverlay(),
   });
+  initHomojiModal();
   initModals({
     onSettingsSaved: () => {
       syncManager.syncNow('prs', true);

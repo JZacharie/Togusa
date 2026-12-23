@@ -113,6 +113,31 @@ export const api = {
     const qs = refresh ? '?refresh=1' : '';
     return request(`/api/quota/antigravity${qs}`);
   },
+  getHomojiCatalog({ q = '', category = '' } = {}) {
+    const qs = new URLSearchParams();
+    if (q) qs.set('q', q);
+    if (category && category !== 'all') qs.set('category', category);
+    const suffix = qs.toString() ? `?${qs}` : '';
+    return request(`/api/homoji/catalog${suffix}`);
+  },
+  createHomojiPr(payload) {
+    return request('/api/homoji/prs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  listHomojiPrs(refresh = false) {
+    const qs = refresh ? '?refresh=1' : '';
+    return request(`/api/homoji/prs${qs}`);
+  },
+  getHomojiPrStatus(owner, repo, number) {
+    return request(
+      `/api/homoji/prs/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}`,
+    );
+  },
+  listHomojiAudit() {
+    return request('/api/homoji/audit');
+  },
   async transcribeAudio(blob, language = 'fr') {
     const resp = await fetch(`/api/moshi/stt?language=${encodeURIComponent(language)}`, {
       method: 'POST',

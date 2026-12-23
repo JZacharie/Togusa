@@ -385,6 +385,62 @@
     </div>
   </div>
 
+  <div id="homojiModal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal homoji-modal" role="dialog" aria-modal="true" aria-labelledby="homojiModalTitle">
+      <div class="homoji-modal-head">
+        <div>
+          <h2 id="homojiModalTitle">Create Homoji PR</h2>
+          <p class="muted small" style="margin:2px 0 0;">Sélectionnez un homoji du catalogue pour ouvrir une Pull Request GitHub.</p>
+        </div>
+        <button type="button" class="btn btn-icon" data-close-modal="homojiModal" aria-label="Fermer">
+          <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="homoji-filters">
+        <input type="search" id="homojiSearch" placeholder="Rechercher un homoji, shortcode, tag..." aria-label="Rechercher un homoji" />
+        <div id="homojiCategories" class="pill-tabs homoji-cats" role="group" aria-label="Catégories homoji"></div>
+      </div>
+
+      <div id="homojiGrid" class="homoji-grid" role="listbox" aria-label="Catalogue homoji"></div>
+
+      <div class="form-grid" style="margin-top:12px;">
+        <div class="field">
+          <label for="homojiTargetRepo">Dépôt cible (owner/repo)</label>
+          <input type="text" id="homojiTargetRepo" placeholder="JZacharie/Togusa" />
+        </div>
+        <div class="field">
+          <label for="homojiReviewers">Reviewers (optionnel, séparés par des virgules)</label>
+          <input type="text" id="homojiReviewers" placeholder="alice, bob" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="homojiDescription">Description (optionnelle)</label>
+        <textarea id="homojiDescription" rows="2" placeholder="Expliquez brièvement l'ajout ou la mise à jour de cet homoji..."></textarea>
+      </div>
+
+      <div id="homojiError" class="homoji-error" role="alert" style="display:none;"></div>
+
+      <div id="homojiResult" class="result-banner">
+        <div id="homojiResultText"></div>
+      </div>
+
+      <div class="homoji-recent">
+        <div class="homoji-recent-head">
+          <strong>PRs Homoji récentes</strong>
+          <button type="button" id="refreshHomojiPrsBtn" class="btn btn-sm">Actualiser statuts</button>
+        </div>
+        <div id="homojiRecentList" class="homoji-recent-list"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close-modal="homojiModal">Fermer</button>
+        <button type="button" id="submitHomojiPrBtn" class="btn btn-primary">Créer la PR Homoji</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="/assets/js/app.js"></script>

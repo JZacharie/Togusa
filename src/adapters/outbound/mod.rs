@@ -5,6 +5,7 @@ use crate::application::ports::{AmarakiPort, BoxFuture, GitHubPort};
 use crate::clients::amaraki::AmarakiClient;
 use crate::clients::github::GitHubClient;
 use crate::domain::amaraki::AmarakiTriggerPayload;
+use crate::domain::homoji::{CreatedPrInfo, HomojiPrCreationParams, PrStatusInfo};
 use crate::domain::issue::{IssueDetails, IssueSummary};
 use crate::domain::pr::{PullRequestDetails, PullRequestSummary};
 use crate::error::AppError;
@@ -85,6 +86,26 @@ impl GitHubPort for GitHubClient {
         owner: &'a str,
     ) -> BoxFuture<'a, Result<Value, AppError>> {
         Box::pin(self.list_pipelines(token, owner))
+    }
+
+    fn create_homoji_pr<'a>(
+        &'a self,
+        token: &'a str,
+        owner: &'a str,
+        repo: &'a str,
+        params: HomojiPrCreationParams,
+    ) -> BoxFuture<'a, Result<CreatedPrInfo, AppError>> {
+        Box::pin(self.create_homoji_pr(token, owner, repo, params))
+    }
+
+    fn get_pr_status<'a>(
+        &'a self,
+        token: Option<&'a str>,
+        owner: &'a str,
+        repo: &'a str,
+        number: u64,
+    ) -> BoxFuture<'a, Result<PrStatusInfo, AppError>> {
+        Box::pin(self.get_pr_status(token, owner, repo, number))
     }
 }
 

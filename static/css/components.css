@@ -1528,3 +1528,158 @@ a.row-title:hover {
     padding: 18px 16px;
   }
 }
+
+/* Homoji PR Creation Modal */
+.homoji-modal {
+  width: min(760px, calc(100vw - 24px));
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.homoji-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.homoji-modal-head h2 {
+  margin: 0;
+}
+
+.homoji-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.homoji-cats {
+  flex-wrap: wrap;
+}
+
+.homoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  max-height: 230px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.homoji-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  text-align: left;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.homoji-card:hover {
+  border-color: var(--accent, #38bdf8);
+}
+
+.homoji-card.selected {
+  border-color: var(--accent, #38bdf8);
+  background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--surface));
+}
+
+.homoji-glyph {
+  font-size: 22px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.homoji-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.homoji-name {
+  font-size: 13px;
+}
+
+.homoji-code {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.homoji-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.homoji-error {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fecaca;
+  font-size: 13px;
+}
+
+.homoji-recent {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.homoji-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.homoji-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.homoji-pr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.homoji-pr-main,
+.homoji-pr-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.homoji-pr-link {
+  color: var(--accent, #38bdf8);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .homoji-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .homoji-pr-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
