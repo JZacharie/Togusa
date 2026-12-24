@@ -372,7 +372,21 @@
           <option value="agent-dev-backend">agent-dev-backend</option>
           <option value="opencode-cluster-remediator">opencode-cluster-remediator (Infra jo3)</option>
           <option value="agent-openobserve-planner-opencode">agent-openobserve-planner-opencode (OpenCode · Qwen4)</option>
+          <option value="opencode-pi">opencode-pi (Harness Opencode / pi)</option>
+          <option value="kirokli-agent">kirokli-agent (Harness KiroKli CLI)</option>
         </select>
+      </div>
+      <div class="field">
+        <label for="cfgHarness">Harness par défaut (optionnel)</label>
+        <select id="cfgHarness">
+          <option value="">Auto (selon agent)</option>
+          <option value="opencode">Opencode (pi)</option>
+          <option value="kirokli">KiroKli CLI</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="cfgModel">Modèle LLM par défaut (optionnel)</label>
+        <input type="text" id="cfgModel" placeholder="ex: puncode/qwen3-coder-free ou kirokli/default" />
       </div>
       <div class="field">
         <label for="cfgToken">GitHub PAT personnel (optionnel)</label>

@@ -20,6 +20,12 @@ static/                # Assets modulaires embarqués dans le binaire via rust-e
 └── js/                # api.js, state.js, utils.js, components/*, views/*
 ```
 
+## Harnesses, Secrets API & Quotas LLM Gratuits
+
+Togusa centralise la configuration des harnesses d'agents (**Opencode / `pi`** et **KiroKli CLI**), des clés API pilotables (**DeepSIC**, **Mistral**) et des quotas LLM (**Antigravity**, **KiroKli**, modèles gratuits **Puncode**) dans [config/harnesses.yaml](config/harnesses.yaml) (surchargeable via `HARNESSES_CONFIG_PATH` / ConfigMap GitOps `jo3`).
+
+Voir le guide détaillé : [docs/harnesses-and-quotas.md](docs/harnesses-and-quotas.md).
+
 ## Développement local
 
 ```bash

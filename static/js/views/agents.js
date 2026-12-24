@@ -52,10 +52,46 @@ export function initAgentsView({ onOpenAgent } = {}) {
         <button type="button" class="btn btn-sm" id="agentsRefreshBtn">${icon('refresh', { size: 13 })} Actualiser</button>
       </div>
     </div>
+    <div id="harnessesPanel"></div>
     <div id="agentsList"></div>
   `;
 
   document.getElementById('agentsRefreshBtn').addEventListener('click', () => loadAgents(true));
+
+  root().addEventListener('submit', async (evt) => {
+    const form = evt.target.closest('#launchHarnessAgentForm');
+    if (!form) return;
+    evt.preventDefault();
+    const harness = form.querySelector('#launchHarnessSelect')?.value || '';
+    const model = form.querySelector('#launchModelSelect')?.value || '';
+    const repo = form.querySelector('#launchRepoInput')?.value.trim() || '';
+    const instruction = form.querySelector('#launchInstructionInput')?.value.trim() || '';
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (!harness || !instruction) {
+      showToast('Sélectionnez un harness et saisissez une instruction.', 'error');
+      return;
+    }
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await api.launchAgent({
+        harness,
+        model: model || undefined,
+        repo: repo || undefined,
+        instruction,
+      });
+      showToast(
+        `Agent lancé via ${res.harness} (${res.model || 'modèle par défaut'})`,
+        'success',
+      );
+      const instrInput = form.querySelector('#launchInstructionInput');
+      if (instrInput) instrInput.value = '';
+      await loadAgents(false);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
 
   root().addEventListener('click', async (evt) => {
     const logsBtn = evt.target.closest('[data-agent-logs]');
@@ -102,17 +138,26 @@ export function startAgentsPolling() {
 
 export async function loadAgents(showFeedback = false) {
   try {
-    const [runRes, recRes] = await Promise.allSettled([
+    const [runRes, recRes, harnessRes, quotaRes] = await Promise.allSettled([
       api.listRunningAgents(),
       api.listRecentAgents(20),
+      api.listHarnesses(),
+      api.getQuotaOverview(false),
     ]);
     const data = runRes.status === 'fulfilled' ? runRes.value : { jobs: [], error: runRes.reason?.message || '' };
     const recData = recRes.status === 'fulfilled' ? recRes.value : { jobs: [] };
+    if (harnessRes.status === 'fulfilled') {
+      state.harnesses = Array.isArray(harnessRes.value.harnesses) ? harnessRes.value.harnesses : [];
+    }
+    if (quotaRes.status === 'fulfilled') {
+      state.quotaOverview = quotaRes.value;
+    }
     state.agents = Array.isArray(data.jobs) ? data.jobs : [];
     state.recentAgents = Array.isArray(recData.jobs) ? recData.jobs : [];
     state.agentsError = data.error || '';
     updateBadge(state.agents.length);
     if (state.view === 'agents' || document.getElementById('agentsList')) {
+      renderHarnessesPanel();
       renderAgents();
     }
     const ts = document.getElementById('agentsUpdatedAt');
@@ -122,6 +167,94 @@ export async function loadAgents(showFeedback = false) {
     state.agentsError = err.message;
     if (state.view === 'agents') renderAgents();
   }
+}
+
+function renderHarnessesPanel() {
+  const panel = document.getElementById('harnessesPanel');
+  if (!panel) return;
+  const harnesses = Array.isArray(state.harnesses) ? state.harnesses : [];
+  const freeLlms = Array.isArray(state.quotaOverview?.free_llms) ? state.quotaOverview.free_llms : [];
+
+  if (!harnesses.length) {
+    panel.innerHTML = '';
+    return;
+  }
+
+  const cardsHtml = harnesses
+    .map(
+      (h) => `
+      <div class="quota-card">
+        <div class="row-title-line" style="justify-content:space-between;">
+          <strong>${esc(h.display_name || h.name)}</strong>
+          <span class="lozenge ${h.enabled ? 'lozenge-ok' : 'lozenge-neutral'}">${h.enabled ? 'Disponible' : 'Désactivé'}</span>
+        </div>
+        <div class="meta-inline" style="margin-top:6px;">
+          <span class="lozenge lozenge-neutral">${esc(h.name)}</span>
+          <a class="small" href="${esc(h.repo_url)}" target="_blank" rel="noopener">${esc(h.repo_url)} ↗</a>
+        </div>
+        ${h.description ? `<p class="muted small" style="margin:6px 0;">${esc(h.description)}</p>` : ''}
+        <div class="muted small">Entrypoint: <code>${esc(h.entrypoint)}</code></div>
+        ${
+          Array.isArray(h.supported_providers) && h.supported_providers.length
+            ? `<div class="meta-inline" style="margin-top:6px;">${h.supported_providers
+                .map((p) => `<span class="lozenge lozenge-neutral">${esc(p)}</span>`)
+                .join('')}</div>`
+            : ''
+        }
+      </div>
+    `,
+    )
+    .join('');
+
+  const harnessOpts = harnesses
+    .filter((h) => h.enabled)
+    .map((h) => `<option value="${esc(h.name)}">${esc(h.display_name || h.name)}</option>`)
+    .join('');
+
+  const modelOpts = [
+    ...freeLlms.map(
+      (m) =>
+        `<option value="${esc(m.id)}">${esc(m.display_name || m.model)} (${esc(m.provider)} · ${Math.round(m.remaining_percent ?? 100)}% restant)</option>`,
+    ),
+    '<option value="kirokli/default">KiroKli Default (Quota KiroKli)</option>',
+  ].join('');
+
+  panel.innerHTML = `
+    <div style="margin-bottom:18px;">
+      <div class="row-title-line" style="justify-content:space-between;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:14px;">Harnesses disponibles (${harnesses.length})</h3>
+        <span class="muted small">Opencode (pi) &amp; KiroKli CLI</span>
+      </div>
+      <div class="quota-grid" style="margin-bottom:14px;">${cardsHtml}</div>
+
+      <div class="card card-padded">
+        <strong style="display:block;margin-bottom:10px;font-size:13.5px;">Lancer un agent avec Harness &amp; Modèle LLM</strong>
+        <form id="launchHarnessAgentForm" style="display:grid;gap:10px;">
+          <div class="form-grid">
+            <div class="field" style="margin:0;">
+              <label for="launchHarnessSelect">Harness</label>
+              <select id="launchHarnessSelect">${harnessOpts}</select>
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="launchModelSelect">Source LLM / Modèle</label>
+              <select id="launchModelSelect">${modelOpts}</select>
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="launchRepoInput">Dépôt cible (optionnel)</label>
+              <input type="text" id="launchRepoInput" placeholder="JZacharie/Togusa" />
+            </div>
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="launchInstructionInput">Instruction</label>
+            <textarea id="launchInstructionInput" rows="2" placeholder="Décrivez la tâche à exécuter avec ce harness..."></textarea>
+          </div>
+          <div class="meta-inline" style="justify-content:flex-end;">
+            <button type="submit" class="btn btn-sm btn-primary">${icon('rocket', { size: 13 })} Lancer l'agent</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
 }
 
 function fmtElapsed(secs) {
@@ -223,7 +356,7 @@ function renderAgents() {
       <div class="card empty-state" style="margin-bottom:16px;">
         ${icon('bot', { size: 26 })}
         <div>Aucun agent Amaraki en cours d'exécution.</div>
-        <div class="muted small">Lancez une issue depuis l'onglet <strong>Issues</strong> pour suivre son exécution en direct ici.</div>
+        <div class="muted small">Lancez un agent ci-dessus ou depuis l'onglet <strong>Issues</strong> pour suivre son exécution en direct ici.</div>
       </div>`;
 
   const recentHtml = recentHistory.length

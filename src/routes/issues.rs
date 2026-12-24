@@ -116,6 +116,23 @@ pub async fn launch_issue(
          Ne traite aucune autre issue dans ce run et ne merge pas la PR."
     );
 
+    let harness = req
+        .harness
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let model = req
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let secret_refs = {
+        let store = state.secret_store.read().await;
+        store.agent_secret_refs()
+    };
+
     let result = state
         .amaraki
         .trigger(AmarakiTriggerPayload {
@@ -126,6 +143,9 @@ pub async fn launch_issue(
                 "repo": format!("{owner}/{repo}"),
                 "issue_number": number,
                 "issue_url": format!("https://github.com/{owner}/{repo}/issues/{number}"),
+                "harness": harness,
+                "model": model,
+                "secret_refs": secret_refs,
             }),
         })
         .await?;

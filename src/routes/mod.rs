@@ -1,6 +1,7 @@
 pub mod agents;
 pub mod amaraki;
 pub mod assets;
+pub mod harnesses;
 pub mod health;
 pub mod homoji;
 pub mod issues;
@@ -16,7 +17,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     http::{HeaderValue, header},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use tower_http::{
     compression::CompressionLayer,
@@ -52,11 +53,17 @@ pub fn build_router(state: AppState) -> Router {
         .route("/reports/ld-scores", get(reports::get_ld_scores))
         .route("/agents/running", get(agents::running_agents))
         .route("/agents/recent", get(agents::recent_agents))
+        .route("/agents/launch", post(harnesses::launch_agent_with_harness))
         .route("/agents/{job_id}/stop", post(agents::stop_agent))
         .route("/agents/{job_id}/logs", get(agents::agent_logs))
         .route("/agents/avatars/{name}", get(agents::agent_avatar))
+        .route("/harnesses", get(harnesses::list_harnesses).post(harnesses::upsert_harness))
+        .route("/secrets", get(harnesses::list_secrets))
+        .route("/secrets/{env_var}", put(harnesses::update_secret))
         .route("/pipelines", get(pipelines::list_pipelines))
         .route("/quota/antigravity", get(quota::antigravity_quota))
+        .route("/quota/overview", get(quota::quota_overview))
+        .route("/quota/usage", post(quota::record_quota_usage))
         .route("/moshi/stt", post(moshi::stt).layer(DefaultBodyLimit::max(16 * 1024 * 1024)))
         .route("/moshi/bmad/repos", get(moshi::bmad_repos))
         .route("/moshi/bmad/interview", post(moshi::bmad_interview))

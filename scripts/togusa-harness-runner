@@ -1,0 +1,78 @@
+#!/usr/bin/env sh
+# togusa-harness-runner — Lightweight wrapper abstracting Opencode (pi) and KiroKli CLI invocations.
+# Secrets (DEEPSIC_API_KEY, MISTRAL_API_KEY) are read strictly from environment variables injected by
+# Vault / Kubernetes Secrets and are never echoed to stdout or argv logs.
+set -eu
+
+HARNESS="${1:-}"
+if [ -z "$HARNESS" ]; then
+  echo "Usage: togusa-harness-runner <opencode|kirokli> [--repo URL] [--model MODEL] [--workdir DIR] [--] [ARGS...]" >&2
+  exit 2
+fi
+shift
+
+REPO_URL=""
+MODEL=""
+WORKDIR="${TOGUSA_HARNESS_WORKDIR:-/tmp/togusa-harness}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --repo)
+      REPO_URL="${2:-}"
+      shift 2
+      ;;
+    --model)
+      MODEL="${2:-}"
+      shift 2
+      ;;
+    --workdir)
+      WORKDIR="${2:-}"
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+case "$HARNESS" in
+  opencode)
+    REPO_URL="${REPO_URL:-https://github.com/earendil-works/pi}"
+    mkdir -p "$WORKDIR"
+    if [ ! -d "$WORKDIR/pi/.git" ]; then
+      git clone --depth 1 "$REPO_URL" "$WORKDIR/pi"
+    fi
+    if [ -n "$MODEL" ]; then
+      export OPENCODE_MODEL="$MODEL"
+    fi
+    echo "[togusa-harness-runner] Launching opencode harness (repo=$REPO_URL, model=${MODEL:-default})"
+    if command -v opencode >/dev/null 2>&1; then
+      exec opencode "$@"
+    else
+      echo "[togusa-harness-runner] opencode binary not found in PATH; harness repo staged at $WORKDIR/pi" >&2
+      exit 127
+    fi
+    ;;
+  kirokli)
+    if [ -n "$MODEL" ]; then
+      export KIRO_MODEL="$MODEL"
+    fi
+    echo "[togusa-harness-runner] Launching kirokli harness (model=${MODEL:-default})"
+    if command -v kiro-cli >/dev/null 2>&1; then
+      exec kiro-cli "$@"
+    elif command -v kiro >/dev/null 2>&1; then
+      exec kiro "$@"
+    else
+      echo "[togusa-harness-runner] kiro-cli / kiro binary not found in PATH (see https://kiro.dev/fr/cli/)" >&2
+      exit 127
+    fi
+    ;;
+  *)
+    echo "[togusa-harness-runner] Unsupported harness: $HARNESS" >&2
+    exit 2
+    ;;
+esac

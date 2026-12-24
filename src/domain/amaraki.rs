@@ -9,6 +9,8 @@ pub const ALLOWED_AGENTS: &[&str] = &[
     "agent-dev-backend",
     "opencode-cluster-remediator",
     "agent-openobserve-planner-opencode",
+    "opencode-pi",
+    "kirokli-agent",
 ];
 
 #[derive(Debug, Deserialize)]
@@ -90,6 +92,8 @@ impl FeatureRequest {
 pub struct LaunchIssueRequest {
     pub agent: Option<String>,
     pub title: Option<String>,
+    pub harness: Option<String>,
+    pub model: Option<String>,
 }
 
 impl LaunchIssueRequest {
@@ -335,6 +339,8 @@ mod tests {
         let req = LaunchIssueRequest {
             agent: Some("agent-openobserve-planner-opencode".to_string()),
             title: None,
+            harness: None,
+            model: None,
         };
         assert_eq!(req.resolved_agent(), "agent-openobserve-planner-opencode");
     }
@@ -347,6 +353,8 @@ mod tests {
         let custom = LaunchIssueRequest {
             agent: Some("antigravity-dev".to_string()),
             title: Some("Fix CI".to_string()),
+            harness: None,
+            model: None,
         };
         assert_eq!(custom.resolved_pr_agent(), "antigravity-dev");
     }

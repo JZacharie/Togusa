@@ -287,6 +287,8 @@ async function launchIssue(owner, repo, number, btnEl) {
     const data = await api.launchIssue(owner, repo, number, {
       agent,
       title: issue?.title || '',
+      harness: state.settings.harness || undefined,
+      model: state.settings.model || undefined,
     });
     showToast(`Lancé sur ${data.agent_selected || agent} (job ${data.job_id || 'ok'})`, 'success');
   } catch (err) {

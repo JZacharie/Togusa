@@ -85,7 +85,7 @@ export function initQuotaView() {
   root().innerHTML = `
     <div class="toolbar">
       <div class="meta-inline">
-        <h2 class="section-heading">${icon('gauge', { size: 18 })} Quota Google Antigravity</h2>
+        <h2 class="section-heading">${icon('gauge', { size: 18 })} Quotas LLM &amp; APIs</h2>
         <span class="muted small" id="quotaCheckedAt"></span>
       </div>
       <div class="meta-inline">
@@ -96,16 +96,43 @@ export function initQuotaView() {
   `;
 
   document.getElementById('quotaRefreshBtn').addEventListener('click', () => loadQuota(true));
+
+  root().addEventListener('submit', async (evt) => {
+    const form = evt.target.closest('[data-secret-form]');
+    if (!form) return;
+    evt.preventDefault();
+    const envVar = form.dataset.secretForm;
+    const input = form.querySelector('input[type="password"]');
+    const btn = form.querySelector('button[type="submit"]');
+    const val = input?.value.trim() || '';
+    if (!val) {
+      showToast('Veuillez saisir une clé API non vide.', 'error');
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      await api.updateSecret(envVar, val);
+      if (input) input.value = '';
+      showToast(`Secret ${envVar} enregistré`, 'success');
+      await loadQuota(false);
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
 }
 
 export async function loadQuota(refresh = false) {
   const el = document.getElementById('quotaContent');
-  if (el && !state.quota) {
-    el.innerHTML = '<div class="card empty-state">Chargement des quotas Antigravity...</div>';
+  if (el && !state.quotaOverview) {
+    el.innerHTML = '<div class="card empty-state">Chargement des quotas LLM...</div>';
   }
   try {
-    const data = await api.getQuota(refresh);
-    state.quota = data;
+    const data = await api.getQuotaOverview(refresh);
+    state.quotaOverview = data;
+    state.quota = data.antigravity || null;
+    state.secrets = Array.isArray(data.secrets) ? data.secrets : [];
     renderQuota();
     if (refresh) showToast('Quotas actualisés', 'success');
   } catch (err) {
@@ -113,19 +140,155 @@ export async function loadQuota(refresh = false) {
   }
 }
 
-function renderQuota() {
-  const el = document.getElementById('quotaContent');
-  const q = state.quota;
-  if (!el || !q) return;
+function renderKiroKliCard(kirokli) {
+  if (!kirokli) return '';
+  const rem = Math.max(0, Math.min(100, Number(kirokli.remaining_percent ?? 100)));
+  const pct5 = Math.min(100, Number(kirokli.usage_percent_5h ?? 0));
+  const pct24 = Math.min(100, Number(kirokli.usage_percent_24h ?? 0));
 
-  const ts = document.getElementById('quotaCheckedAt');
-  if (ts && q.checked_at) {
-    ts.textContent = `Vérifié ${new Date(q.checked_at).toLocaleTimeString('fr-FR')}`;
-  }
+  return `
+    <div style="margin-bottom:18px;">
+      <div class="row-title-line" style="justify-content:space-between;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:14px;">Quota Tokens KiroKli</h3>
+        <span class="muted small">Provider: <code>${esc(kirokli.provider_type || 'kirokli')}</code></span>
+      </div>
+      <div class="quota-grid">
+        <div class="quota-card">
+          <div class="quota-card-head">
+            <div style="min-width:0;">
+              <div class="row-title-line">
+                <strong>${esc(kirokli.display_name || 'KiroKli Token Quota')}</strong>
+              </div>
+              <div class="meta-inline" style="margin-top:4px;">
+                ${statusBadge(kirokli.status)}
+                <span class="lozenge lozenge-neutral">kiro-cli</span>
+              </div>
+            </div>
+            ${renderDonut(rem)}
+          </div>
+          <div class="quota-windows">
+            <div>
+              <div class="meta-inline" style="justify-content:space-between;">
+                <span class="muted small">Fenêtre 5h (${kirokli.calls_5h ?? 0} appels)</span>
+                <span class="small">${fmtNum(kirokli.used_tokens_5h ?? 0)} / ${fmtNum(kirokli.quota_5h_tokens ?? 0)}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill ${pctColorClass(100 - pct5)}" style="width:${pct5.toFixed(1)}%"></div></div>
+            </div>
+            <div>
+              <div class="meta-inline" style="justify-content:space-between;">
+                <span class="muted small">Fenêtre 24h (${kirokli.calls_24h ?? 0} appels)</span>
+                <span class="small">${fmtNum(kirokli.used_tokens_24h ?? 0)} / ${fmtNum(kirokli.quota_24h_tokens ?? 0)}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill ${pctColorClass(100 - pct24)}" style="width:${pct24.toFixed(1)}%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
 
+function renderFreeLlmsSection(freeLlms) {
+  const list = Array.isArray(freeLlms) ? freeLlms : [];
+  const cards = list.length
+    ? list
+        .map((m) => {
+          const rem = Math.max(0, Math.min(100, Number(m.remaining_percent ?? 100)));
+          const usage = Math.max(0, Math.min(100, Number(m.usage_percent ?? 0)));
+          const cls = pctColorClass(rem);
+          return `
+            <div class="quota-card">
+              <div class="quota-card-head">
+                <div style="min-width:0;">
+                  <div class="row-title-line">
+                    <strong style="word-break:break-word;">${esc(m.display_name || m.model)}</strong>
+                  </div>
+                  <div class="meta-inline" style="margin-top:4px;">
+                    ${statusBadge(m.status)}
+                    <span class="lozenge lozenge-neutral">${esc(m.provider || 'puncode')}</span>
+                    <span class="muted small"><code>${esc(m.id)}</code></span>
+                  </div>
+                </div>
+                ${renderDonut(rem)}
+              </div>
+              <div class="quota-windows">
+                <div>
+                  <div class="meta-inline" style="justify-content:space-between;">
+                    <span class="muted small">Tokens (24h)</span>
+                    <span class="small">${fmtNum(m.used_tokens_24h ?? 0)} / ${fmtNum(m.limit_tokens_24h ?? 0)}</span>
+                  </div>
+                  <div class="progress-track"><div class="progress-fill ${cls}" style="width:${usage.toFixed(1)}%"></div></div>
+                </div>
+                <div>
+                  <div class="meta-inline" style="justify-content:space-between;">
+                    <span class="muted small">Requêtes (24h)</span>
+                    <span class="small">${fmtNum(m.used_requests_24h ?? 0)} / ${fmtNum(m.limit_requests_24h ?? 0)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('')
+    : '<div class="card empty-state">Aucun modèle LLM gratuit configuré dans config/harnesses.yaml.</div>';
+
+  return `
+    <div style="margin-bottom:18px;">
+      <div class="row-title-line" style="justify-content:space-between;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:14px;">Modèles LLM Gratuits (Puncode · ${list.length})</h3>
+        <span class="muted small">Provider type: <code>free-llm</code></span>
+      </div>
+      <div class="quota-grid">${cards}</div>
+    </div>
+  `;
+}
+
+function renderSecretsSection(secrets) {
+  const list = Array.isArray(secrets) ? secrets : [];
+  if (!list.length) return '';
+
+  const rows = list
+    .map(
+      (s) => `
+      <div class="quota-card">
+        <div class="row-title-line" style="justify-content:space-between;">
+          <strong>${esc(s.display_name || s.env_var)}</strong>
+          <span class="lozenge ${s.configured ? 'lozenge-ok' : 'lozenge-warn'}">${s.configured ? 'Configurée' : 'Non configurée'}</span>
+        </div>
+        <div class="meta-inline" style="margin-top:6px;">
+          <span class="muted small">Env: <code>${esc(s.env_var)}</code></span>
+          <span class="muted small">Vault: <code>${esc(s.vault_path)}</code></span>
+          ${s.masked_preview ? `<span class="muted small">Aperçu: <code>${esc(s.masked_preview)}</code></span>` : ''}
+        </div>
+        ${s.description ? `<p class="muted small" style="margin:6px 0 10px;">${esc(s.description)}</p>` : ''}
+        <form data-secret-form="${esc(s.env_var)}" class="meta-inline" style="gap:8px;width:100%;">
+          <input type="password" autocomplete="new-password" placeholder="Nouvelle clé ${esc(s.env_var)}..." style="flex:1;min-width:160px;" />
+          <button type="submit" class="btn btn-sm btn-primary">Enregistrer</button>
+        </form>
+      </div>
+    `,
+    )
+    .join('');
+
+  return `
+    <div style="margin-bottom:18px;">
+      <div class="row-title-line" style="justify-content:space-between;margin-bottom:10px;">
+        <h3 style="margin:0;font-size:14px;">Clés API &amp; Secrets (DeepSIC / Mistral)</h3>
+        <span class="muted small">Injectés au runtime · jamais exposés en clair</span>
+      </div>
+      <div class="quota-grid">${rows}</div>
+    </div>
+  `;
+}
+
+function renderAntigravitySection(q) {
+  if (!q) return '';
   if (q.available === false && q.error) {
-    el.innerHTML = `<div class="card empty-state">${icon('alert-triangle', { size: 22 })}<span>Quota indisponible : ${esc(q.error)}</span></div>`;
-    return;
+    return `
+      <div style="margin-bottom:18px;">
+        <h3 style="margin:0 0 10px;font-size:14px;">Google Antigravity</h3>
+        <div class="card empty-state">${icon('alert-triangle', { size: 22 })}<span>Quota Antigravity indisponible : ${esc(q.error)}</span></div>
+      </div>`;
   }
 
   const telemetryBannerHtml =
@@ -148,7 +311,7 @@ function renderQuota() {
   const kpiHtml = `
     <div class="kpi-grid">
       <div class="kpi-card">
-        <span class="kpi-label">Comptes disponibles</span>
+        <span class="kpi-label">Comptes Antigravity</span>
         <span class="kpi-value">${okCount} / ${accounts.length}</span>
       </div>
       <div class="kpi-card">
@@ -167,15 +330,13 @@ function renderQuota() {
   `;
 
   if (!accounts.length) {
-    el.innerHTML = `${kpiHtml}<div class="card empty-state">Aucun compte Antigravity remonté par Amaraki.</div>`;
-    return;
+    return `${telemetryBannerHtml}${kpiHtml}<div class="card empty-state" style="margin-bottom:18px;">Aucun compte Antigravity remonté par Amaraki.</div>`;
   }
 
-  // Fleet overview bar chart
   const fleetBarsHtml = `
     <div class="card card-padded" style="margin-bottom:14px;">
       <div class="row-title-line" style="justify-content:space-between;margin-bottom:10px;">
-        <strong style="font-size:13px;">Vue graphique globale par compte (% quota restant)</strong>
+        <strong style="font-size:13px;">Vue graphique globale Antigravity (% quota restant)</strong>
         <span class="muted small">Vert &gt; 45% • Orange 15–45% • Rouge &lt; 15%</span>
       </div>
       <div class="fleet-bars">
@@ -266,5 +427,23 @@ function renderQuota() {
     })
     .join('');
 
-  el.innerHTML = `${telemetryBannerHtml}${kpiHtml}${fleetBarsHtml}<div class="quota-grid">${cardsHtml}</div>`;
+  return `<div style="margin-bottom:18px;">${telemetryBannerHtml}${kpiHtml}${fleetBarsHtml}<div class="quota-grid">${cardsHtml}</div></div>`;
+}
+
+function renderQuota() {
+  const el = document.getElementById('quotaContent');
+  const overview = state.quotaOverview;
+  if (!el || !overview) return;
+
+  const ts = document.getElementById('quotaCheckedAt');
+  const checkedAt = overview.checked_at || overview.antigravity?.checked_at;
+  if (ts && checkedAt) {
+    ts.textContent = `Vérifié ${new Date(checkedAt).toLocaleTimeString('fr-FR')}`;
+  }
+
+  el.innerHTML =
+    renderFreeLlmsSection(overview.free_llms) +
+    renderKiroKliCard(overview.kirokli) +
+    renderSecretsSection(overview.secrets) +
+    renderAntigravitySection(overview.antigravity);
 }
