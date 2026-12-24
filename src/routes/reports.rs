@@ -1,4 +1,7 @@
-use crate::domain::report::{is_valid_date, validate_daily_report_payload};
+use crate::domain::report::{
+    LD_STREAMS, LdScoresSummary, compute_ld_scores, is_valid_date, unavailable_ld_scores,
+    validate_daily_report_payload,
+};
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::{
@@ -6,6 +9,7 @@ use axum::{
     extract::{Query, State},
     http::{HeaderMap, StatusCode, header},
 };
+use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -102,4 +106,177 @@ pub async fn post_daily_report(
         "dates": dates,
         "report": report,
     })))
+}
+
+#[derive(Deserialize, Default)]
+pub struct LdScoresQuery {
+    pub agent: Option<String>,
+    pub mission_id: Option<String>,
+    pub hours: Option<u64>,
+}
+
+async fn query_openobserve_stream(
+    state: &AppState,
+    base_url: &str,
+    stream: &str,
+    start_us: i64,
+    end_us: i64,
+) -> Result<Vec<Value>, String> {
+    let org = &state.config.openobserve_org;
+    let url = format!("{base_url}/api/{org}/_search?type=logs");
+    let body = json!({
+        "query": {
+            "sql": format!("SELECT * FROM \"{stream}\" LIMIT 500"),
+            "start_time": start_us,
+            "end_time": end_us,
+            "from": 0,
+            "size": 500
+        }
+    });
+
+    let mut req = state.http.post(&url).json(&body);
+    if let Some(auth) = state.config.openobserve_auth_header.as_deref() {
+        req = req.header(header::AUTHORIZATION, auth);
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("OpenObserve unreachable for {stream}: {e}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(format!("OpenObserve HTTP {} for {stream}", status.as_u16()));
+    }
+    let payload: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Invalid JSON from OpenObserve ({stream}): {e}"))?;
+    Ok(payload
+        .get("hits")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default())
+}
+
+pub async fn get_ld_scores(
+    State(state): State<AppState>,
+    Query(query): Query<LdScoresQuery>,
+) -> Result<Json<Value>, AppError> {
+    let Some(base_url) = state.config.openobserve_url.as_deref() else {
+        let resp = unavailable_ld_scores(
+            "OPENOBSERVE_URL non configuré : impossible de charger les métriques RH/L&D."
+                .to_string(),
+        );
+        return Ok(Json(serde_json::to_value(resp).unwrap_or_else(|_| json!({}))));
+    };
+
+    let hours = query.hours.unwrap_or(168).clamp(1, 2160) as i64;
+    let end_us = Utc::now().timestamp_micros();
+    let start_us = end_us - hours * 3600 * 1_000_000;
+
+    let mut rows_by_stream: Vec<Vec<Value>> = Vec::with_capacity(LD_STREAMS.len());
+    let mut errors: Vec<String> = Vec::new();
+    let mut any_ok = false;
+
+    for stream in LD_STREAMS {
+        match query_openobserve_stream(&state, base_url, stream, start_us, end_us).await {
+            Ok(hits) => {
+                any_ok = true;
+                rows_by_stream.push(hits);
+            }
+            Err(err) => {
+                tracing::warn!(stream, error = %err, "OpenObserve stream query failed");
+                errors.push(err);
+                rows_by_stream.push(Vec::new());
+            }
+        }
+    }
+
+    if !any_ok {
+        let resp = unavailable_ld_scores(errors.join(" | "));
+        return Ok(Json(serde_json::to_value(resp).unwrap_or_else(|_| json!({}))));
+    }
+
+    let llm_rows = rows_by_stream.first().map(Vec::as_slice).unwrap_or(&[]);
+    let tool_rows = rows_by_stream.get(1).map(Vec::as_slice).unwrap_or(&[]);
+    let code_rows = rows_by_stream.get(2).map(Vec::as_slice).unwrap_or(&[]);
+
+    let mut result = compute_ld_scores(llm_rows, tool_rows, code_rows);
+
+    let agent_filter = query
+        .agent
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase);
+    let mission_filter = query
+        .mission_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase);
+
+    if agent_filter.is_some() || mission_filter.is_some() {
+        result.scores.retain(|s| {
+            let ok_agent = agent_filter
+                .as_deref()
+                .is_none_or(|f| s.agent.to_ascii_lowercase().contains(f));
+            let ok_mission = mission_filter
+                .as_deref()
+                .is_none_or(|f| s.mission_id.to_ascii_lowercase().contains(f));
+            ok_agent && ok_mission
+        });
+
+        let n = result.scores.len();
+        result.summary = if n == 0 {
+            LdScoresSummary::default()
+        } else {
+            let nf = n as f64;
+            LdScoresSummary {
+                total_missions: n,
+                avg_cost_per_success_eur: ((result
+                    .scores
+                    .iter()
+                    .map(|s| s.cost_per_success_eur)
+                    .sum::<f64>()
+                    / nf)
+                    * 10_000.0)
+                    .round()
+                    / 10_000.0,
+                avg_lead_time_min: ((result
+                    .scores
+                    .iter()
+                    .map(|s| s.lead_time_min)
+                    .sum::<f64>()
+                    / nf)
+                    * 100.0)
+                    .round()
+                    / 100.0,
+                avg_sit_first_pass_rate: ((result
+                    .scores
+                    .iter()
+                    .map(|s| s.sit_first_pass_rate)
+                    .sum::<f64>()
+                    / nf)
+                    * 10_000.0)
+                    .round()
+                    / 10_000.0,
+                avg_rework_rate: ((result
+                    .scores
+                    .iter()
+                    .map(|s| s.rework_rate)
+                    .sum::<f64>()
+                    / nf)
+                    * 10_000.0)
+                    .round()
+                    / 10_000.0,
+            }
+        };
+    }
+
+    if !errors.is_empty() {
+        result.error = Some(errors.join(" | "));
+    }
+
+    Ok(Json(serde_json::to_value(result).unwrap_or_else(|_| json!({}))))
 }

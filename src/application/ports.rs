@@ -92,6 +92,7 @@ pub trait GitHubPort: Send + Sync {
 /// Outbound port for Amaraki orchestration, jobs, avatars, and quota.
 pub trait AmarakiPort: Send + Sync {
     fn trigger(&self, payload: AmarakiTriggerPayload) -> BoxFuture<'_, Result<Value, AppError>>;
+    fn create_contract(&self, payload: Value) -> BoxFuture<'_, Result<Value, AppError>>;
     fn get_json<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<Value, AppError>>;
     fn post_json<'a>(&'a self, path: &'a str, body: Value)
     -> BoxFuture<'a, Result<Value, AppError>>;

@@ -137,6 +137,10 @@ impl AmarakiClient {
         Ok(parsed)
     }
 
+    pub async fn create_contract(&self, payload: Value) -> Result<Value, AppError> {
+        self.post_json("/api/contracts", payload).await
+    }
+
     pub async fn get_avatar(&self, name: &str) -> Option<(String, Vec<u8>)> {
         let url = format!(
             "{}/agents/avatars/{}",

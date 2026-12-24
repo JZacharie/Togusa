@@ -114,6 +114,10 @@ impl AmarakiPort for AmarakiClient {
         Box::pin(self.trigger(payload))
     }
 
+    fn create_contract(&self, payload: Value) -> BoxFuture<'_, Result<Value, AppError>> {
+        Box::pin(self.create_contract(payload))
+    }
+
     fn get_json<'a>(&'a self, path: &'a str) -> BoxFuture<'a, Result<Value, AppError>> {
         Box::pin(self.get_json(path))
     }

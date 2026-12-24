@@ -201,4 +201,32 @@ export const api = {
     }
     return data;
   },
+  launchBmadContract(interviewId, payload) {
+    return request(`/api/bmad/${encodeURIComponent(interviewId)}/launch`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  getPrUatStatus(owner, repo, number) {
+    return request(
+      `/api/prs/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}/uat`,
+    );
+  },
+  approvePrUat(owner, repo, number, { approved_by, ux_notes }) {
+    return request(
+      `/api/prs/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}/uat-approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ approved_by, ux_notes }),
+      },
+    );
+  },
+  getLdScores({ agent = '', mission_id = '', hours = 168 } = {}) {
+    const qs = new URLSearchParams();
+    if (agent) qs.set('agent', agent);
+    if (mission_id) qs.set('mission_id', mission_id);
+    if (hours) qs.set('hours', String(hours));
+    const suffix = qs.toString() ? `?${qs}` : '';
+    return request(`/api/reports/ld-scores${suffix}`);
+  },
 };

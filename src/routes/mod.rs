@@ -32,6 +32,9 @@ pub fn build_router(state: AppState) -> Router {
         .route("/prs/{owner}/{repo}/{number}/merge", post(prs::merge_pr))
         .route("/prs/{owner}/{repo}/{number}/close", post(prs::close_pr))
         .route("/prs/{owner}/{repo}/{number}/launch", post(prs::launch_pr_fix))
+        .route("/prs/{owner}/{repo}/{number}/uat", get(prs::get_uat_status))
+        .route("/prs/{owner}/{repo}/{number}/uat-approve", post(prs::uat_approve_pr))
+        .route("/prs/{pr_id}/uat-approve", post(prs::uat_approve_by_id))
         .route("/issues", get(issues::list_issues))
         .route("/issues/{owner}/{repo}/{number}", get(issues::get_issue))
         .route(
@@ -46,6 +49,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/amaraki/validate-tests", post(amaraki::trigger_validate_tests))
         .route("/amaraki/promote", post(amaraki::trigger_promote))
         .route("/reports/daily", get(reports::get_daily_report).post(reports::post_daily_report))
+        .route("/reports/ld-scores", get(reports::get_ld_scores))
         .route("/agents/running", get(agents::running_agents))
         .route("/agents/recent", get(agents::recent_agents))
         .route("/agents/{job_id}/stop", post(agents::stop_agent))
@@ -58,6 +62,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/moshi/bmad/interview", post(moshi::bmad_interview))
         .route("/moshi/bmad/draft", post(moshi::bmad_draft))
         .route("/moshi/bmad/create", post(moshi::bmad_create))
+        .route("/bmad/{interview_id}/launch", post(moshi::bmad_launch))
         .route(
             "/moshi/bmad/attachments",
             post(moshi::bmad_attachments).layer(DefaultBodyLimit::max(20 * 1024 * 1024)),

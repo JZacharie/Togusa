@@ -25,6 +25,7 @@ const BMAD_WELCOME =
 const root = () => document.getElementById('view-feature');
 
 const bmadState = {
+  interviewId: '',
   history: [],
   attachments: [],
   reposLoaded: false,
@@ -125,11 +126,14 @@ export function initFeatureView({ onGoToIssues }) {
               <div id="bmadDraftPasteStatus" class="bmad-paste-status"></div>
             </div>
 
-            <div class="meta-inline">
+            <div class="meta-inline" style="flex-wrap:wrap;gap:8px;">
               <button type="button" id="bmadPublishBtn" class="btn btn-primary">
                 ${icon('check', { size: 14 })} Créer l'issue GitHub
               </button>
-              <span class="muted small">Publie sur GitHub, synchronise Iris &amp; notifie Slack</span>
+              <button type="button" id="bmadLaunchFactoryBtn" class="btn btn-approve">
+                ${icon('rocket', { size: 14 })} Lancer en Software Factory
+              </button>
+              <span class="muted small">Publie sur GitHub, synchronise Iris ou crée un MissionContract Amaraki</span>
             </div>
 
             <div id="bmadCreatedBanner" class="result-banner">
@@ -205,6 +209,7 @@ export function initFeatureView({ onGoToIssues }) {
   document.getElementById('submitFeatureBtn').addEventListener('click', submitFeature);
   document.getElementById('featureGoIssuesBtn').addEventListener('click', onGoToIssues);
   document.getElementById('bmadGoIssuesBtn').addEventListener('click', onGoToIssues);
+  document.getElementById('bmadLaunchFactoryBtn')?.addEventListener('click', launchBmadSoftwareFactory);
 
   initVoiceDictation('voiceDictateBtn', 'featureDesc');
   initVoiceDictation('bmadVoiceBtn', 'bmadInput');
@@ -282,6 +287,7 @@ function populateBmadRepoSelect(sel, repos) {
 }
 
 function resetBmadSession() {
+  bmadState.interviewId = `bmad-${Date.now()}`;
   bmadState.history = [];
   bmadState.attachments = [];
   bmadState.readyToDraft = false;
@@ -601,6 +607,48 @@ async function publishBmadIssue() {
     btn.disabled = false;
   } finally {
     btn.innerHTML = `${icon('check', { size: 14 })} Créer l'issue GitHub`;
+  }
+}
+
+async function launchBmadSoftwareFactory() {
+  const repo = document.getElementById('bmadDraftRepo')?.value.trim() || '';
+  const title = document.getElementById('bmadDraftTitle')?.value.trim() || '';
+  const body = document.getElementById('bmadDraftBody')?.value.trim() || '';
+  if (!body) {
+    showToast('La spécification BMAD doit contenir au moins un critère d’acceptation.', 'error');
+    return;
+  }
+
+  const interviewId = bmadState.interviewId || `bmad-${Date.now()}`;
+  const btn = document.getElementById('bmadLaunchFactoryBtn');
+  if (!btn) return;
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = 'Création du MissionContract...';
+
+  try {
+    const res = await api.launchBmadContract(interviewId, {
+      repo: repo || undefined,
+      title: title || undefined,
+      spec_markdown: body,
+      competency: 'software-engineer',
+      skills: ['mcp-git@1.2.0'],
+      sensitivity: 'standard',
+      budget_cap_eur: 0.5,
+    });
+    const missionId = res.mission_id || res.contract?.mission_id || '—';
+    const banner = document.getElementById('bmadCreatedBanner');
+    const bannerText = document.getElementById('bmadCreatedText');
+    if (banner && bannerText) {
+      bannerText.innerHTML = `<strong>MissionContract créé :</strong> <code>${esc(missionId)}</code> (Amaraki)`;
+      banner.classList.add('visible');
+    }
+    showToast(`Mission lancée dans Amaraki (${missionId})`, 'success');
+  } catch (err) {
+    showToast(err.message || 'Échec du lancement Software Factory', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
   }
 }
 

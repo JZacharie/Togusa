@@ -44,6 +44,9 @@ fn test_app_with_github(github_api_base: &str, github_token: Option<&str>) -> ax
         homoji_base_branch: "main".into(),
         homoji_asset_dir: "assets/homoji".into(),
         homoji_catalog_path: None,
+        openobserve_url: None,
+        openobserve_org: "default".into(),
+        openobserve_auth_header: None,
     };
     let state = AppState::new(config).expect("AppState should initialize");
     build_router(state)
@@ -567,4 +570,380 @@ async fn bmad_endpoints_validate_required_payload_fields() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn t_p4_05_bmad_launch_creates_amaraki_mission_contract() {
+    use axum::{Json, Router, routing::post};
+    use serde_json::{Value, json};
+    use tokio::net::TcpListener;
+
+    let mock_amaraki = Router::new().route(
+        "/api/contracts",
+        post(|Json(body): Json<Value>| async move {
+            assert_eq!(body["competency"], "software-engineer");
+            assert_eq!(body["sensitivity"], "standard");
+            assert_eq!(body["skills"], json!(["mcp-git@1.2.0", "ruff-lint@1.0.0"]));
+            assert_eq!(body["budget_cap_eur"], 0.75);
+            Json(json!({
+                "status": "accepted",
+                "mission_id": body["mission_id"],
+                "namespace": "s9-exec-standard"
+            }))
+        }),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock_amaraki).await.unwrap();
+    });
+
+    let config = Config {
+        host: "127.0.0.1".into(),
+        port: 8080,
+        base_url: "https://togusa.p.zacharie.org".into(),
+        github_owner: "JZacharie".into(),
+        github_api_base: "https://api.github.com".into(),
+        github_token: None,
+        amaraki_url: format!("http://{addr}"),
+        amaraki_api_key: Some("test-key".into()),
+        amaraki_auth_user: "admin".into(),
+        amaraki_auth_password: String::new(),
+        moshi_url: "http://moshi.local".into(),
+        data_dir: "/tmp/togusa-test-p4-05".into(),
+        cache_ttl: Duration::from_secs(10),
+        http_timeout: Duration::from_secs(5),
+        log_format: LogFormat::Pretty,
+        rum_enabled: false,
+        rum_client_token: None,
+        rum_site: "o2-openobserve.p.zacharie.org".into(),
+        rum_organization: "default".into(),
+        rum_application_id: "togusa-web".into(),
+        rum_service: "togusa".into(),
+        rum_env: "test".into(),
+        rum_api_version: "v1".into(),
+        rum_insecure_http: false,
+        homoji_target_repo: "JZacharie/Togusa".into(),
+        homoji_base_branch: "main".into(),
+        homoji_asset_dir: "assets/homoji".into(),
+        homoji_catalog_path: None,
+        openobserve_url: None,
+        openobserve_org: "default".into(),
+        openobserve_auth_header: None,
+    };
+    let app = build_router(AppState::new(config).unwrap());
+
+    // Invalid payload (missing acceptance_criteria and spec_markdown checkboxes) -> 400
+    let bad_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/bmad/int-42/launch")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"competency":"software-engineer","budget_cap_eur":0.75}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST);
+
+    // Valid payload -> 200 with mission_id
+    let ok_resp = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/bmad/int-42/launch")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::to_string(&json!({
+                        "mission_id": "m-20261224-0042",
+                        "competency": "software-engineer",
+                        "skills": ["mcp-git@1.2.0", "ruff-lint@1.0.0"],
+                        "sensitivity": "standard",
+                        "budget_cap_eur": 0.75,
+                        "spec_markdown": "## DoD\n- [ ] cargo test green\n- [ ] UAT signed",
+                        "repo": "JZacharie/Togusa",
+                        "title": "BMAD Mission"
+                    }))
+                    .unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(ok_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(payload["ok"], true);
+    assert_eq!(payload["mission_id"], "m-20261224-0042");
+    assert_eq!(payload["contract"]["acceptance_criteria"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn t_p4_06_preprod_uat_gate_blocks_red_sit_and_agent_self_approval() {
+    use axum::{Json, Router, routing::get};
+    use serde_json::{Value, json};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use tokio::net::TcpListener;
+
+    let sit_green = Arc::new(AtomicBool::new(false));
+    let sit_green_checks = sit_green.clone();
+
+    let mock_github = Router::new()
+        .route(
+            "/repos/JZacharie/Togusa/pulls/7",
+            get(|| async {
+                Json(json!({
+                    "number": 7,
+                    "title": "Test PR",
+                    "body": "Body",
+                    "html_url": "https://github.com/JZacharie/Togusa/pull/7",
+                    "state": "open",
+                    "draft": false,
+                    "mergeable": true,
+                    "mergeable_state": "clean",
+                    "head": { "ref": "feat/test", "sha": "abc123" },
+                    "base": { "ref": "main" },
+                    "additions": 10,
+                    "deletions": 2,
+                    "changed_files": 1,
+                    "commits": 1,
+                    "user": { "login": "JZacharie" }
+                }))
+            }),
+        )
+        .route(
+            "/repos/JZacharie/Togusa/pulls/7/files",
+            get(|| async {
+                Json(json!([
+                    { "filename": "src/routes/prs.rs", "status": "modified", "additions": 10, "deletions": 2 }
+                ]))
+            }),
+        )
+        .route(
+            "/repos/JZacharie/Togusa/pulls/7/reviews",
+            get(|| async { Json(json!([])) }),
+        )
+        .route(
+            "/repos/JZacharie/Togusa/commits/abc123/check-runs",
+            get(move || {
+                let green = sit_green_checks.load(Ordering::SeqCst);
+                async move {
+                    let conclusion = if green { "success" } else { "failure" };
+                    Json(json!({
+                        "check_runs": [
+                            { "name": "cargo-test-sit", "status": "completed", "conclusion": conclusion, "html_url": "https://ci.local/1" }
+                        ]
+                    }))
+                }
+            }),
+        );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock_github).await.unwrap();
+    });
+
+    let app = test_app_with_github(&format!("http://{addr}"), Some("ghp_test"));
+
+    // 1) Agent self-approval MUST be blocked -> 403 Forbidden
+    let agent_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/prs/JZacharie/Togusa/7/uat-approve")
+                .header("content-type", "application/json")
+                .header("x-actor-type", "agent")
+                .body(Body::from(r#"{"approved_by":"agent-ishikawa","ux_notes":"auto"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(agent_resp.status(), StatusCode::FORBIDDEN);
+
+    // 2) Red SIT check -> 409 Conflict
+    let red_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/prs/JZacharie--Togusa--7/uat-approve")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"approved_by":"joseph","ux_notes":"Looks good"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(red_resp.status(), StatusCode::CONFLICT);
+
+    // 3) Green SIT check + human OIDC header -> 200 OK
+    sit_green.store(true, Ordering::SeqCst);
+    let ok_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/prs/JZacharie/Togusa/7/uat-approve")
+                .header("content-type", "application/json")
+                .header("x-oidc-user", "joseph@zacharie.org")
+                .body(Body::from(r#"{"approved_by":"ignored","ux_notes":"UX validated on mobile & desktop"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(ok_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(payload["ok"], true);
+    assert_eq!(payload["approval"]["approved_by"], "joseph@zacharie.org");
+    assert_eq!(payload["approval"]["sit_passed"], true);
+
+    // 4) GET /uat reflects recorded approval
+    let status_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/prs/JZacharie/Togusa/7/uat")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(status_resp.status(), StatusCode::OK);
+    let sbytes = axum::body::to_bytes(status_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let spayload: Value = serde_json::from_slice(&sbytes).unwrap();
+    assert_eq!(spayload["approved"], true);
+}
+
+#[tokio::test]
+async fn t_p4_07_ld_scores_aggregates_openobserve_streams_and_handles_missing_config() {
+    use axum::{Json, Router, routing::post};
+    use serde_json::{Value, json};
+    use tokio::net::TcpListener;
+
+    // 1) Without OPENOBSERVE_URL -> graceful unavailable payload (200)
+    let app_unconfigured = test_app();
+    let resp = app_unconfigured
+        .oneshot(
+            Request::builder()
+                .uri("/api/reports/ld-scores")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(payload["telemetry_available"], false);
+
+    // 2) With mock OpenObserve returning 3 streams -> computed metrics
+    let mock_o2 = Router::new().route(
+        "/api/default/_search",
+        post(|Json(body): Json<Value>| async move {
+            let sql = body["query"]["sql"].as_str().unwrap_or("");
+            if sql.contains("antigravity_llm_usage") {
+                Json(json!({
+                    "hits": [
+                        { "agent": "agent-ishikawa", "mission_id": "m-1", "cost_eur": 0.40, "status": "succeeded", "lead_time_min": 25.0 },
+                        { "agent": "agent-ishikawa", "mission_id": "m-1", "cost_eur": 0.20, "status": "succeeded", "lead_time_min": 15.0 }
+                    ]
+                }))
+            } else if sql.contains("antigravity_tool_calls") {
+                Json(json!({
+                    "hits": [
+                        { "agent": "agent-ishikawa", "mission_id": "m-1", "call_count": 12 }
+                    ]
+                }))
+            } else if sql.contains("ai_code_metrics") {
+                Json(json!({
+                    "hits": [
+                        { "agent": "agent-ishikawa", "mission_id": "m-1", "sit_first_pass": true, "rework": false }
+                    ]
+                }))
+            } else {
+                Json(json!({ "hits": [] }))
+            }
+        }),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock_o2).await.unwrap();
+    });
+
+    let config = Config {
+        host: "127.0.0.1".into(),
+        port: 8080,
+        base_url: "https://togusa.p.zacharie.org".into(),
+        github_owner: "JZacharie".into(),
+        github_api_base: "https://api.github.com".into(),
+        github_token: None,
+        amaraki_url: "http://amaraki.local".into(),
+        amaraki_api_key: None,
+        amaraki_auth_user: "admin".into(),
+        amaraki_auth_password: String::new(),
+        moshi_url: "http://moshi.local".into(),
+        data_dir: "/tmp/togusa-test-p4-07".into(),
+        cache_ttl: Duration::from_secs(10),
+        http_timeout: Duration::from_secs(5),
+        log_format: LogFormat::Pretty,
+        rum_enabled: false,
+        rum_client_token: None,
+        rum_site: "o2-openobserve.p.zacharie.org".into(),
+        rum_organization: "default".into(),
+        rum_application_id: "togusa-web".into(),
+        rum_service: "togusa".into(),
+        rum_env: "test".into(),
+        rum_api_version: "v1".into(),
+        rum_insecure_http: false,
+        homoji_target_repo: "JZacharie/Togusa".into(),
+        homoji_base_branch: "main".into(),
+        homoji_asset_dir: "assets/homoji".into(),
+        homoji_catalog_path: None,
+        openobserve_url: Some(format!("http://{addr}")),
+        openobserve_org: "default".into(),
+        openobserve_auth_header: None,
+    };
+    let app = build_router(AppState::new(config).unwrap());
+
+    let ok_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/reports/ld-scores?agent=ishikawa")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    let ok_bytes = axum::body::to_bytes(ok_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let ok_payload: Value = serde_json::from_slice(&ok_bytes).unwrap();
+    assert_eq!(ok_payload["telemetry_available"], true);
+    let row = &ok_payload["scores"][0];
+    assert_eq!(row["agent"], "agent-ishikawa");
+    assert_eq!(row["mission_id"], "m-1");
+    assert_eq!(row["cost_per_success_eur"], 0.3);
+    assert_eq!(row["lead_time_min"], 20.0);
+    assert_eq!(row["sit_first_pass_rate"], 1.0);
+    assert_eq!(row["rework_rate"], 0.0);
+    assert_eq!(row["tool_calls"], 12);
+    assert_eq!(row["recommended_skill_tuning"], "Optimal — keep current skill profile");
 }

@@ -86,8 +86,20 @@ export async function openPrDrawer(owner, repo, number, { onAction }) {
         <div class="kv-box"><span>Merge</span><strong>${esc(d.mergeableState || 'inconnu')}</strong></div>
       </div>
       <div class="detail-section">
-        <h3>Checks CI</h3>
+        <h3>Checks CI / SIT</h3>
         <div class="sub-list">${checksHtml}</div>
+      </div>
+      <div class="detail-section" id="uatGateSection">
+        <h3>${icon('shield-check', { size: 15 })} Gate UAT Pré-Prod</h3>
+        <div id="uatGateStatus" class="muted small" style="margin-bottom:8px;">Vérification du statut UAT...</div>
+        <form id="uatApproveForm" style="display:grid;gap:8px;">
+          <input type="text" id="uatApprovedBy" placeholder="Votre identifiant humain (ex: joseph)" required aria-label="Approving human user" />
+          <textarea id="uatUxNotes" rows="2" placeholder="Notes UX / recette fonctionnelle Pré-Prod..." aria-label="UX notes"></textarea>
+          <div class="meta-inline">
+            <button type="submit" id="uatApproveSubmitBtn" class="btn btn-sm btn-approve">${icon('check', { size: 13 })} Signer UAT Pré-Prod</button>
+            <span id="uatApproveFeedback" class="small"></span>
+          </div>
+        </form>
       </div>
       <div class="detail-section">
         <h3>Description</h3>
@@ -118,6 +130,51 @@ export async function openPrDrawer(owner, repo, number, { onAction }) {
           onAction(owner, repo, number, btn.dataset.drawerPrAction, btn),
         );
       });
+
+    const uatStatusEl = document.getElementById('uatGateStatus');
+    const uatForm = document.getElementById('uatApproveForm');
+    const uatFeedback = document.getElementById('uatApproveFeedback');
+    const renderUatBadge = (approval) => {
+      if (!uatStatusEl) return;
+      if (approval) {
+        uatStatusEl.innerHTML = `<span class="lozenge lozenge-ok">UAT validé</span> par <strong>${esc(approval.approved_by)}</strong> — ${esc(approval.ux_notes || 'Sans note')} (${timeAgo(approval.timestamp)})`;
+      } else {
+        uatStatusEl.innerHTML = '<span class="lozenge lozenge-neutral">En attente de signature humaine</span>';
+      }
+    };
+    api.getPrUatStatus(owner, repo, number)
+      .then((res) => renderUatBadge(res.approval))
+      .catch(() => {
+        if (uatStatusEl) uatStatusEl.textContent = 'Statut UAT indisponible.';
+      });
+    uatForm?.addEventListener('submit', async (evt) => {
+      evt.preventDefault();
+      const approvedBy = document.getElementById('uatApprovedBy')?.value.trim() || '';
+      const uxNotes = document.getElementById('uatUxNotes')?.value.trim() || '';
+      const submitBtn = document.getElementById('uatApproveSubmitBtn');
+      if (!approvedBy) return;
+      if (submitBtn) submitBtn.disabled = true;
+      if (uatFeedback) uatFeedback.textContent = 'Validation...';
+      try {
+        const res = await api.approvePrUat(owner, repo, number, {
+          approved_by: approvedBy,
+          ux_notes: uxNotes,
+        });
+        renderUatBadge(res.approval);
+        if (uatFeedback) {
+          uatFeedback.className = 'small';
+          uatFeedback.textContent = 'Signature UAT enregistrée.';
+        }
+      } catch (err) {
+        if (uatFeedback) {
+          uatFeedback.className = 'small';
+          uatFeedback.style.color = 'var(--danger, #dc2626)';
+          uatFeedback.textContent = err.message || 'Gate UAT bloqué.';
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
   } catch (err) {
     bodyEl().innerHTML = `<div class="empty-state">${esc(err.message)}</div>`;
   }

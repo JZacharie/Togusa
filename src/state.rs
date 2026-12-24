@@ -11,7 +11,7 @@ use crate::domain::homoji::{
     HomojiAsset, HomojiAuditEntry, HomojiMetrics, HomojiPrRecord, load_catalog,
 };
 use crate::domain::issue::IssueSummary;
-use crate::domain::pr::PullRequestSummary;
+use crate::domain::pr::{PullRequestSummary, UatApprovalRecord};
 use reqwest::Client;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -35,6 +35,7 @@ pub struct AppState {
     pub homoji_prs: Arc<RwLock<Vec<HomojiPrRecord>>>,
     pub homoji_audit: Arc<RwLock<Vec<HomojiAuditEntry>>>,
     pub homoji_metrics: Arc<HomojiMetrics>,
+    pub uat_approvals: Arc<RwLock<HashMap<String, UatApprovalRecord>>>,
 }
 
 impl AppState {
@@ -82,6 +83,7 @@ impl AppState {
             homoji_prs: Arc::new(RwLock::new(Vec::new())),
             homoji_audit: Arc::new(RwLock::new(Vec::new())),
             homoji_metrics: Arc::new(HomojiMetrics::default()),
+            uat_approvals: Arc::new(RwLock::new(HashMap::new())),
         })
     }
 

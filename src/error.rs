@@ -15,6 +15,12 @@ pub enum AppError {
     Unauthorized(String),
 
     #[error("{0}")]
+    Forbidden(String),
+
+    #[error("{0}")]
+    Conflict(String),
+
+    #[error("{0}")]
     NotFound(String),
 
     #[error("{message}")]
@@ -36,6 +42,8 @@ impl IntoResponse for AppError {
         let (status, message, details) = match self {
             AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg, None),
             AppError::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, msg, None),
+            AppError::Forbidden(msg) => (StatusCode::FORBIDDEN, msg, None),
+            AppError::Conflict(msg) => (StatusCode::CONFLICT, msg, None),
             AppError::NotFound(msg) => (StatusCode::NOT_FOUND, msg, None),
             AppError::Upstream {
                 status,

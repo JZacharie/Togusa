@@ -134,6 +134,20 @@ export function initReportsView({ onGoToAgents }) {
     </div>
 
     <div id="reportsContent"></div>
+
+    <section class="card card-padded" id="ldScoringSection" style="margin-top:16px;" aria-labelledby="ldScoringHeading">
+      <div class="toolbar" style="margin-bottom:12px;">
+        <div class="meta-inline">
+          <h2 id="ldScoringHeading" class="section-heading">${icon('file-bar-chart', { size: 18 })} Scoring RH / L&amp;D des Missions</h2>
+        </div>
+        <div class="meta-inline" style="flex-wrap:wrap;gap:6px;">
+          <input type="search" id="ldAgentFilter" placeholder="Filtrer par agent..." aria-label="Filtrer par agent" />
+          <button type="button" class="btn btn-sm" id="ldRefreshBtn">${icon('refresh', { size: 13 })} Actualiser L&amp;D</button>
+        </div>
+      </div>
+      <div id="ldScoringSummary" class="kv-grid" style="margin-bottom:12px;"></div>
+      <div id="ldScoringBody"><div class="empty-state">Chargement du scoring RH / L&amp;D...</div></div>
+    </section>
   `;
 
   document.getElementById('goAgentsFromReportsBtn').addEventListener('click', onGoToAgents);
@@ -204,10 +218,90 @@ export function initReportsView({ onGoToAgents }) {
 
   document.getElementById('reportRefreshBtn').addEventListener('click', () => {
     loadReports(state.reportDate);
+    loadLdScores();
+  });
+
+  document.getElementById('ldRefreshBtn')?.addEventListener('click', () => {
+    loadLdScores();
+  });
+
+  document.getElementById('ldAgentFilter')?.addEventListener('input', () => {
+    loadLdScores();
   });
 }
 
+export async function loadLdScores() {
+  const bodyEl = document.getElementById('ldScoringBody');
+  const summaryEl = document.getElementById('ldScoringSummary');
+  if (!bodyEl || !summaryEl) return;
+
+  const agent = document.getElementById('ldAgentFilter')?.value.trim() || '';
+  bodyEl.innerHTML = '<div class="empty-state">Chargement des scores L&amp;D depuis OpenObserve...</div>';
+
+  try {
+    const data = await api.getLdScores({ agent });
+    const s = data.summary || {};
+    summaryEl.innerHTML = `
+      <div class="kv-box"><span>Missions</span><strong>${esc(String(s.total_missions ?? 0))}</strong></div>
+      <div class="kv-box"><span>Coût moyen / succès</span><strong>${Number(s.avg_cost_per_success_eur || 0).toFixed(4)} €</strong></div>
+      <div class="kv-box"><span>Lead time moyen</span><strong>${Number(s.avg_lead_time_min || 0).toFixed(1)} min</strong></div>
+      <div class="kv-box"><span>SIT 1st-pass</span><strong>${(Number(s.avg_sit_first_pass_rate || 0) * 100).toFixed(1)}%</strong></div>
+      <div class="kv-box"><span>Taux de rework</span><strong>${(Number(s.avg_rework_rate || 0) * 100).toFixed(1)}%</strong></div>
+    `;
+
+    if (!data.telemetry_available) {
+      bodyEl.innerHTML = `<div class="empty-state">${esc(data.error || 'Télémétrie OpenObserve indisponible.')}</div>`;
+      return;
+    }
+
+    const scores = Array.isArray(data.scores) ? data.scores : [];
+    if (!scores.length) {
+      bodyEl.innerHTML = '<div class="empty-state">Aucune mission scorée sur la période sélectionnée.</div>';
+      return;
+    }
+
+    const rowsHtml = scores
+      .map(
+        (row) => `
+          <tr>
+            <td><strong>${esc(row.agent)}</strong></td>
+            <td><code>${esc(row.mission_id)}</code></td>
+            <td>${Number(row.cost_per_success_eur || 0).toFixed(4)} €</td>
+            <td>${Number(row.lead_time_min || 0).toFixed(1)} min</td>
+            <td><span class="lozenge ${row.sit_first_pass_rate >= 0.7 ? 'lozenge-ok' : 'lozenge-err'}">${(Number(row.sit_first_pass_rate || 0) * 100).toFixed(1)}%</span></td>
+            <td><span class="lozenge ${row.rework_rate <= 0.3 ? 'lozenge-ok' : 'lozenge-p1'}">${(Number(row.rework_rate || 0) * 100).toFixed(1)}%</span></td>
+            <td class="small">${esc(row.recommended_skill_tuning || '—')}</td>
+          </tr>
+        `,
+      )
+      .join('');
+
+    bodyEl.innerHTML = `
+      <div style="overflow-x:auto;">
+        <table class="data-table" style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th>Agent</th>
+              <th>Mission</th>
+              <th>Coût / succès</th>
+              <th>Lead time</th>
+              <th>SIT 1st-pass</th>
+              <th>Rework</th>
+              <th>Skill tuning recommandé</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  } catch (err) {
+    summaryEl.innerHTML = '';
+    bodyEl.innerHTML = `<div class="empty-state">${esc(err.message || 'Erreur lors du chargement L&amp;D.')}</div>`;
+  }
+}
+
 export async function loadReports(date = '') {
+  loadLdScores();
   const el = document.getElementById('reportsContent');
   if (el && !state.reportData) {
     el.innerHTML = '<div class="card empty-state">Chargement du rapport journalier...</div>';
