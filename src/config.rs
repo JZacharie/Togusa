@@ -32,6 +32,9 @@ pub struct Config {
     pub homoji_base_branch: String,
     pub homoji_asset_dir: String,
     pub homoji_catalog_path: Option<String>,
+    pub openobserve_url: Option<String>,
+    pub openobserve_org: String,
+    pub openobserve_auth_header: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +96,15 @@ impl Config {
             .trim_matches('/')
             .to_string();
         let homoji_catalog_path = env_opt("HOMOJI_CATALOG_PATH");
+        let openobserve_url = env_opt("OPENOBSERVE_URL").map(|u| trim_trailing_slash(&u));
+        let openobserve_org = env_or("OPENOBSERVE_ORG", "default");
+        let openobserve_auth_header = env_opt("OPENOBSERVE_AUTH_HEADER").or_else(|| {
+            let user = env_opt("OPENOBSERVE_USER")?;
+            let pass = env_opt("OPENOBSERVE_PASSWORD")?;
+            use base64::Engine as _;
+            let encoded = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
+            Some(format!("Basic {encoded}"))
+        });
 
         Ok(Self {
             host,
@@ -135,6 +147,9 @@ impl Config {
             homoji_base_branch,
             homoji_asset_dir,
             homoji_catalog_path,
+            openobserve_url,
+            openobserve_org,
+            openobserve_auth_header,
         })
     }
 

@@ -1,13 +1,14 @@
+use crate::domain::amaraki::BmadLaunchRequest;
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::{
     Json,
     body::Bytes,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, header},
 };
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const MAX_STT_AUDIO_BYTES: usize = 15 * 1024 * 1024;
 const MAX_UPLOAD_BYTES: usize = 20 * 1024 * 1024;
@@ -179,4 +180,24 @@ pub async fn bmad_images(
     body: Bytes,
 ) -> Result<Json<Value>, AppError> {
     forward_bmad_upload(&state, &headers, body, "/api/issues/images").await
+}
+
+pub async fn bmad_launch(
+    State(state): State<AppState>,
+    Path(interview_id): Path<String>,
+    Json(req): Json<BmadLaunchRequest>,
+) -> Result<Json<Value>, AppError> {
+    let contract = req
+        .into_contract(&interview_id)
+        .map_err(AppError::BadRequest)?;
+    let payload = serde_json::to_value(&contract)
+        .map_err(|e| AppError::Internal(format!("Sérialisation du contrat impossible: {e}")))?;
+    let amaraki_response = state.amaraki.create_contract(payload).await?;
+    Ok(Json(json!({
+        "ok": true,
+        "interview_id": contract.interview_id,
+        "mission_id": contract.mission_id,
+        "contract": contract,
+        "amaraki_response": amaraki_response,
+    })))
 }
