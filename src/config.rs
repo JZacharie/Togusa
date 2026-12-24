@@ -35,6 +35,9 @@ pub struct Config {
     pub openobserve_url: Option<String>,
     pub openobserve_org: String,
     pub openobserve_auth_header: Option<String>,
+    pub harnesses_config_path: Option<String>,
+    pub deepsic_api_key: Option<String>,
+    pub mistral_api_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +101,9 @@ impl Config {
         let homoji_catalog_path = env_opt("HOMOJI_CATALOG_PATH");
         let openobserve_url = env_opt("OPENOBSERVE_URL").map(|u| trim_trailing_slash(&u));
         let openobserve_org = env_or("OPENOBSERVE_ORG", "default");
+        let harnesses_config_path = env_opt("HARNESSES_CONFIG_PATH");
+        let deepsic_api_key = env_opt("DEEPSIC_API_KEY");
+        let mistral_api_key = env_opt("MISTRAL_API_KEY");
         let openobserve_auth_header = env_opt("OPENOBSERVE_AUTH_HEADER").or_else(|| {
             let user = env_opt("OPENOBSERVE_USER")?;
             let pass = env_opt("OPENOBSERVE_PASSWORD")?;
@@ -150,6 +156,9 @@ impl Config {
             openobserve_url,
             openobserve_org,
             openobserve_auth_header,
+            harnesses_config_path,
+            deepsic_api_key,
+            mistral_api_key,
         })
     }
 

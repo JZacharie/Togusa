@@ -20,6 +20,9 @@ export const state = {
   agentsError: '',
   pipelines: [],
   quota: null,
+  quotaOverview: null,
+  harnesses: [],
+  secrets: [],
   reportData: null,
   reportDate: '',
   reportLang: localStorage.getItem('report_lang') || 'fr',
@@ -46,6 +49,8 @@ export const state = {
     owner: localStorage.getItem('pr_owner') || 'JZacharie',
     mergeMethod: localStorage.getItem('pr_merge_method') || 'squash',
     agent: localStorage.getItem('amaraki_agent') || 'agent-ishikawa',
+    harness: localStorage.getItem('togusa_harness') || '',
+    model: localStorage.getItem('togusa_model') || '',
     token: localStorage.getItem('pr_gh_token') || '',
   },
 };
@@ -55,6 +60,8 @@ export function saveSettings(next) {
   localStorage.setItem('pr_owner', state.settings.owner);
   localStorage.setItem('pr_merge_method', state.settings.mergeMethod);
   localStorage.setItem('amaraki_agent', state.settings.agent);
+  localStorage.setItem('togusa_harness', state.settings.harness || '');
+  localStorage.setItem('togusa_model', state.settings.model || '');
   if (state.settings.token) {
     localStorage.setItem('pr_gh_token', state.settings.token);
   } else {

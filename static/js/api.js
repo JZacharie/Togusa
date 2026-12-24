@@ -49,10 +49,10 @@ export const api = {
   getIssue(owner, repo, number) {
     return request(`/api/issues/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}`);
   },
-  launchIssue(owner, repo, number, { agent, title }) {
+  launchIssue(owner, repo, number, { agent, title, harness, model }) {
     return request(
       `/api/issues/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}/launch`,
-      { method: 'POST', body: JSON.stringify({ agent, title }) },
+      { method: 'POST', body: JSON.stringify({ agent, title, harness, model }) },
     );
   },
   triggerPlan() {
@@ -112,6 +112,34 @@ export const api = {
   getQuota(refresh = false) {
     const qs = refresh ? '?refresh=1' : '';
     return request(`/api/quota/antigravity${qs}`);
+  },
+  getQuotaOverview(refresh = false) {
+    const qs = refresh ? '?refresh=1' : '';
+    return request(`/api/quota/overview${qs}`);
+  },
+  listHarnesses() {
+    return request('/api/harnesses');
+  },
+  upsertHarness(payload) {
+    return request('/api/harnesses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  listSecrets() {
+    return request('/api/secrets');
+  },
+  updateSecret(envVar, value) {
+    return request(`/api/secrets/${encodeURIComponent(envVar)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ value }),
+    });
+  },
+  launchAgent(payload) {
+    return request('/api/agents/launch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
   getHomojiCatalog({ q = '', category = '' } = {}) {
     const qs = new URLSearchParams();

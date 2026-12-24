@@ -60,6 +60,8 @@ export function initModals({ onSettingsSaved, onOpenModal, onCloseModal }) {
       owner: document.getElementById('cfgOwner').value.trim() || 'JZacharie',
       mergeMethod: document.getElementById('cfgMergeMethod').value,
       agent: document.getElementById('cfgAgent').value,
+      harness: document.getElementById('cfgHarness')?.value || '',
+      model: document.getElementById('cfgModel')?.value.trim() || '',
       token: document.getElementById('cfgToken').value.trim(),
     });
     document.getElementById('ownerLabel').textContent = state.settings.owner;
@@ -73,5 +75,11 @@ function syncSettingsForm() {
   document.getElementById('cfgOwner').value = state.settings.owner;
   document.getElementById('cfgMergeMethod').value = state.settings.mergeMethod;
   document.getElementById('cfgAgent').value = state.settings.agent;
+  if (document.getElementById('cfgHarness')) {
+    document.getElementById('cfgHarness').value = state.settings.harness || '';
+  }
+  if (document.getElementById('cfgModel')) {
+    document.getElementById('cfgModel').value = state.settings.model || '';
+  }
   document.getElementById('cfgToken').value = state.settings.token;
 }

@@ -47,6 +47,9 @@ fn test_app_with_github(github_api_base: &str, github_token: Option<&str>) -> ax
         openobserve_url: None,
         openobserve_org: "default".into(),
         openobserve_auth_header: None,
+        harnesses_config_path: None,
+        deepsic_api_key: None,
+        mistral_api_key: None,
     };
     let state = AppState::new(config).expect("AppState should initialize");
     build_router(state)
@@ -631,6 +634,9 @@ async fn t_p4_05_bmad_launch_creates_amaraki_mission_contract() {
         openobserve_url: None,
         openobserve_org: "default".into(),
         openobserve_auth_header: None,
+        harnesses_config_path: None,
+        deepsic_api_key: None,
+        mistral_api_key: None,
     };
     let app = build_router(AppState::new(config).unwrap());
 
@@ -919,6 +925,9 @@ async fn t_p4_07_ld_scores_aggregates_openobserve_streams_and_handles_missing_co
         openobserve_url: Some(format!("http://{addr}")),
         openobserve_org: "default".into(),
         openobserve_auth_header: None,
+        harnesses_config_path: None,
+        deepsic_api_key: None,
+        mistral_api_key: None,
     };
     let app = build_router(AppState::new(config).unwrap());
 
@@ -946,4 +955,285 @@ async fn t_p4_07_ld_scores_aggregates_openobserve_streams_and_handles_missing_co
     assert_eq!(row["rework_rate"], 0.0);
     assert_eq!(row["tool_calls"], 12);
     assert_eq!(row["recommended_skill_tuning"], "Optimal — keep current skill profile");
+}
+
+#[tokio::test]
+async fn harnesses_endpoints_expose_opencode_and_kirokli_and_allow_registration() {
+    let app = test_app();
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/harnesses")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let payload: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let harnesses = payload["harnesses"].as_array().unwrap();
+    assert!(harnesses.iter().any(|h| h["name"] == "opencode" && h["repo_url"] == "https://github.com/earendil-works/pi"));
+    assert!(harnesses.iter().any(|h| h["name"] == "kirokli" && h["repo_url"] == "https://kiro.dev/fr/cli/"));
+
+    // Invalid harness name -> 400
+    let bad = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/harnesses")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"name":"bad name!","repo_url":"https://example.com","entrypoint":"run"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+
+    // Valid custom harness registration -> 201
+    let ok = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/harnesses")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"name":"custom-pi","display_name":"Custom Pi","repo_url":"https://github.com/earendil-works/pi","entrypoint":"togusa-harness-runner opencode --model {{model}}"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn secrets_endpoints_manage_deepsic_and_mistral_without_leaking_plaintext() {
+    let app = test_app();
+
+    // Update DEEPSIC_API_KEY
+    let put_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/secrets/DEEPSIC_API_KEY")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"value":"ds-secret-token-4242"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(put_resp.status(), StatusCode::OK);
+    let put_bytes = axum::body::to_bytes(put_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let put_str = String::from_utf8(put_bytes.to_vec()).unwrap();
+    assert!(!put_str.contains("ds-secret-token-4242"));
+    let put_json: serde_json::Value = serde_json::from_str(&put_str).unwrap();
+    assert_eq!(put_json["secret"]["configured"], true);
+    assert_eq!(put_json["secret"]["masked_preview"], "••••4242");
+
+    // GET /api/secrets lists both DEEPSIC_API_KEY and MISTRAL_API_KEY without plaintext
+    let list_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/secrets")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_bytes = axum::body::to_bytes(list_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let list_str = String::from_utf8(list_bytes.to_vec()).unwrap();
+    assert!(!list_str.contains("ds-secret-token-4242"));
+    let list_json: serde_json::Value = serde_json::from_str(&list_str).unwrap();
+    let secrets = list_json["secrets"].as_array().unwrap();
+    assert!(secrets.iter().any(|s| s["env_var"] == "DEEPSIC_API_KEY" && s["configured"] == true));
+    assert!(secrets.iter().any(|s| s["env_var"] == "MISTRAL_API_KEY" && s["vault_path"] == "secret/togusa/mistral"));
+
+    // Reject undeclared secret key -> 400
+    let bad_resp = app
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/secrets/UNKNOWN_KEY")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"value":"abc12345"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn quota_overview_and_usage_track_puncode_free_llms_and_kirokli() {
+    let app = test_app();
+
+    // Record usage on puncode free LLM
+    let free_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/quota/usage")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"provider_type":"free-llm","model_id":"puncode/qwen3-coder-free","tokens":250000,"requests":10}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(free_resp.status(), StatusCode::OK);
+
+    // Record usage on kirokli
+    let kiro_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/quota/usage")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"provider_type":"kirokli","tokens":50000,"requests":4}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kiro_resp.status(), StatusCode::OK);
+
+    // Fetch unified quota overview
+    let overview_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/quota/overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(overview_resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(overview_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let overview: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(overview["kirokli"]["used_tokens_5h"], 50000);
+    assert_eq!(overview["kirokli"]["calls_5h"], 4);
+    let free_llms = overview["free_llms"].as_array().unwrap();
+    let qwen = free_llms
+        .iter()
+        .find(|m| m["id"] == "puncode/qwen3-coder-free")
+        .unwrap();
+    assert_eq!(qwen["used_tokens_24h"], 250000);
+    assert_eq!(qwen["used_requests_24h"], 10);
+    assert_eq!(qwen["remaining_percent"], 75.0);
+}
+
+#[tokio::test]
+async fn launch_agent_with_opencode_harness_and_free_llm_injects_secret_refs() {
+    use axum::{Json, Router, routing::post};
+    use serde_json::{Value, json};
+    use tokio::net::TcpListener;
+
+    let mock_amaraki = Router::new().route(
+        "/api/v1/trigger",
+        post(|Json(body): Json<Value>| async move {
+            assert_eq!(body["agent"], "opencode-pi");
+            assert_eq!(body["context"]["harness"]["name"], "opencode");
+            assert_eq!(body["context"]["harness"]["repo_url"], "https://github.com/earendil-works/pi");
+            assert_eq!(body["context"]["llm"]["model"], "puncode/qwen3-coder-free");
+            assert_eq!(body["context"]["llm"]["provider_type"], "free-llm");
+            let refs = body["context"]["secret_refs"].as_array().unwrap();
+            assert!(refs.iter().any(|r| r["env_var"] == "DEEPSIC_API_KEY" && r["configured"] == true));
+            assert!(refs.iter().any(|r| r["env_var"] == "MISTRAL_API_KEY" && r["configured"] == true));
+            Json(json!({
+                "status": "queued",
+                "job_id": "job-opencode-99"
+            }))
+        }),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock_amaraki).await.unwrap();
+    });
+
+    let config = Config {
+        host: "127.0.0.1".into(),
+        port: 8080,
+        base_url: "https://togusa.p.zacharie.org".into(),
+        github_owner: "JZacharie".into(),
+        github_api_base: "https://api.github.com".into(),
+        github_token: None,
+        amaraki_url: format!("http://{addr}"),
+        amaraki_api_key: Some("test-key".into()),
+        amaraki_auth_user: "admin".into(),
+        amaraki_auth_password: String::new(),
+        moshi_url: "http://moshi.local".into(),
+        data_dir: "/tmp/togusa-test-harness".into(),
+        cache_ttl: Duration::from_secs(10),
+        http_timeout: Duration::from_secs(5),
+        log_format: LogFormat::Pretty,
+        rum_enabled: false,
+        rum_client_token: None,
+        rum_site: "o2-openobserve.p.zacharie.org".into(),
+        rum_organization: "default".into(),
+        rum_application_id: "togusa-web".into(),
+        rum_service: "togusa".into(),
+        rum_env: "test".into(),
+        rum_api_version: "v1".into(),
+        rum_insecure_http: false,
+        homoji_target_repo: "JZacharie/Togusa".into(),
+        homoji_base_branch: "main".into(),
+        homoji_asset_dir: "assets/homoji".into(),
+        homoji_catalog_path: None,
+        openobserve_url: None,
+        openobserve_org: "default".into(),
+        openobserve_auth_header: None,
+        harnesses_config_path: None,
+        deepsic_api_key: Some("ds-test-secret-0001".into()),
+        mistral_api_key: Some("ms-test-secret-0002".into()),
+    };
+    let app = build_router(AppState::new(config).unwrap());
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/agents/launch")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"harness":"opencode","model":"puncode/qwen3-coder-free","repo":"JZacharie/Togusa","instruction":"Implement feature X"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body_str = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(!body_str.contains("ds-test-secret-0001"));
+    assert!(!body_str.contains("ms-test-secret-0002"));
+    let payload: Value = serde_json::from_str(&body_str).unwrap();
+    assert_eq!(payload["ok"], true);
+    assert_eq!(payload["harness"], "opencode");
+    assert_eq!(payload["model"], "puncode/qwen3-coder-free");
+    assert_eq!(payload["amaraki"]["job_id"], "job-opencode-99");
 }

@@ -1,0 +1,86 @@
+# Single source of truth for Togusa harnesses, API secret references, and free LLM / KiroKli quotas.
+# Mounted via ConfigMap / Helm values in jo3 (HARNESSES_CONFIG_PATH) or embedded as default fallback.
+
+harnesses:
+  - name: opencode
+    display_name: "Opencode (pi)"
+    repo_url: "https://github.com/earendil-works/pi"
+    entrypoint: "togusa-harness-runner opencode --repo {{repo_url}} --model {{model}}"
+    description: "Harness OpenCode basé sur le dépôt earendil-works/pi pour l'exécution d'agents de développement."
+    agent_id: "opencode-pi"
+    supported_providers:
+      - puncode
+      - deepsic
+      - mistral
+    default_model: "puncode/qwen3-coder-free"
+    enabled: true
+
+  - name: kirokli
+    display_name: "KiroKli CLI"
+    repo_url: "https://kiro.dev/fr/cli/"
+    entrypoint: "togusa-harness-runner kirokli --model {{model}}"
+    description: "Harness Kiro CLI pour les workloads agentiques avec suivi de quota tokens dédié."
+    agent_id: "kirokli-agent"
+    supported_providers:
+      - kirokli
+      - puncode
+      - deepsic
+      - mistral
+    default_model: "kirokli/default"
+    enabled: true
+
+secrets:
+  - env_var: DEEPSIC_API_KEY
+    provider: deepsic
+    display_name: "DeepSIC API"
+    vault_path: "secret/togusa/deepsic"
+    description: "Clé API DeepSIC injectée au runtime dans les pods agents."
+
+  - env_var: MISTRAL_API_KEY
+    provider: mistral
+    display_name: "Mistral API"
+    vault_path: "secret/togusa/mistral"
+    description: "Clé API Mistral injectée au runtime dans les pods agents."
+
+quotas:
+  free_llms:
+    - id: "puncode/qwen3-coder-free"
+      provider: puncode
+      provider_type: free-llm
+      model: "qwen3-coder-free"
+      display_name: "Qwen3 Coder (Puncode Free)"
+      limit_tokens_24h: 1000000
+      limit_requests_24h: 500
+      used_tokens_24h: 0
+      used_requests_24h: 0
+
+    - id: "puncode/deepseek-r1-free"
+      provider: puncode
+      provider_type: free-llm
+      model: "deepseek-r1-free"
+      display_name: "DeepSeek R1 (Puncode Free)"
+      limit_tokens_24h: 500000
+      limit_requests_24h: 250
+      used_tokens_24h: 0
+      used_requests_24h: 0
+
+    - id: "puncode/mistral-small-free"
+      provider: puncode
+      provider_type: free-llm
+      model: "mistral-small-free"
+      display_name: "Mistral Small (Puncode Free)"
+      limit_tokens_24h: 750000
+      limit_requests_24h: 400
+      used_tokens_24h: 0
+      used_requests_24h: 0
+
+  kirokli:
+    provider: kirokli
+    provider_type: kirokli
+    display_name: "KiroKli Token Quota"
+    quota_5h_tokens: 250000
+    quota_24h_tokens: 1000000
+    used_tokens_5h: 0
+    used_tokens_24h: 0
+    calls_5h: 0
+    calls_24h: 0

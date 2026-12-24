@@ -10,9 +10,10 @@ RUN mkdir -p src static && \
     cargo build --release && \
     rm -rf src static
 
-# Build real application with embedded static assets
+# Build real application with embedded static assets & default harness config
 COPY src ./src
 COPY static ./static
+COPY config ./config
 RUN touch src/main.rs src/lib.rs && \
     cargo build --release --bin togusa
 
