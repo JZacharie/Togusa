@@ -101,8 +101,8 @@ export function initIssuesView({ onOpenIssue, onTabChange } = {}) {
     const launchBtn = evt.target.closest('[data-launch-issue]');
     if (launchBtn) {
       evt.stopPropagation();
-      const { owner, repo, number } = launchBtn.dataset;
-      launchIssue(owner, repo, Number(number), launchBtn);
+      const { owner, repo, number, launchAgent } = launchBtn.dataset;
+      launchIssue(owner, repo, Number(number), launchBtn, launchAgent || null);
       return;
     }
 
@@ -270,18 +270,19 @@ export function renderIssues() {
         </div>
         <div class="row-actions">
           <a class="btn btn-sm btn-ghost" href="${esc(i.url)}" target="_blank" rel="noopener">${icon('external-link', { size: 13 })} GitHub</a>
-          <button type="button" class="btn btn-sm btn-primary" data-launch-issue="1" data-owner="${esc(i.owner)}" data-repo="${esc(i.repo)}" data-number="${i.number}">${icon('rocket', { size: 13 })} Lancer</button>
+          <button type="button" class="btn btn-sm btn-approve" data-launch-issue="1" data-launch-agent="agent-ishikawa-strata" data-owner="${esc(i.owner)}" data-repo="${esc(i.repo)}" data-number="${i.number}" title="Lancer sur OpenCode + Strata (glimmer-gsq-rco-iq3_s)">${icon('zap', { size: 13 })} Strata</button>
+          <button type="button" class="btn btn-sm btn-primary" data-launch-issue="1" data-owner="${esc(i.owner)}" data-repo="${esc(i.repo)}" data-number="${i.number}" title="Lancer sur Amaraki (${esc(state.settings.agent || 'agent-ishikawa')})">${icon('rocket', { size: 13 })} Lancer</button>
         </div>
       </div>`,
     )
     .join('');
 }
 
-async function launchIssue(owner, repo, number, btnEl) {
+async function launchIssue(owner, repo, number, btnEl, agentOverride = null) {
   const issue = state.issues.find(
     (i) => i.owner === owner && i.repo === repo && i.number === number,
   );
-  const agent = state.settings.agent || 'agent-ishikawa';
+  const agent = agentOverride || state.settings.agent || 'agent-ishikawa';
   if (btnEl) btnEl.disabled = true;
   try {
     const data = await api.launchIssue(owner, repo, number, {

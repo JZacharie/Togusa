@@ -239,9 +239,13 @@ export async function openIssueDrawer(owner, repo, number, { onLaunch, onToggleT
 
     footerEl().innerHTML = `
       <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${icon('external-link', { size: 14 })} GitHub</a>
+      <button type="button" class="btn btn-approve" id="drawerLaunchStrataBtn" title="Lancer sur OpenCode + Strata (glimmer-gsq-rco-iq3_s)">${icon('zap', { size: 14 })} Lancer Strata (OpenCode)</button>
       <button type="button" class="btn btn-primary" id="drawerLaunchBtn">${icon('rocket', { size: 14 })} Lancer sur Amaraki (${esc(state.settings.agent)})</button>
     `;
 
+    document.getElementById('drawerLaunchStrataBtn').addEventListener('click', (evt) => {
+      onLaunch(owner, repo, number, evt.currentTarget, 'agent-ishikawa-strata');
+    });
     document.getElementById('drawerLaunchBtn').addEventListener('click', (evt) => {
       onLaunch(owner, repo, number, evt.currentTarget);
     });
