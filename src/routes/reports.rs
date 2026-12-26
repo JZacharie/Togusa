@@ -115,22 +115,42 @@ pub struct LdScoresQuery {
     pub hours: Option<u64>,
 }
 
-async fn query_openobserve_stream(
+fn stream_sql(stream: &str) -> String {
+    match stream {
+        "antigravity_llm_usage" => {
+            r#"SELECT _timestamp, "user", hostname, surface, model, conversation_id, event, error, termination_reason, duration_ms, input_tokens, output_tokens, cache_read_tokens, thinking_tokens, tests_run_count, tests_passed_count, lints_run_count, lints_passed_count FROM "antigravity_llm_usage" WHERE event IN ('post_invocation', 'agent_stop') ORDER BY _timestamp DESC LIMIT 500"#
+                .to_string()
+        }
+        "antigravity_tool_calls" => {
+            r#"SELECT _timestamp, "user", hostname, conversation_id, tool_name, duration_ms, has_error, is_test, is_lint, subagent_role, subagent_type, skill_name FROM "antigravity_tool_calls" ORDER BY _timestamp DESC LIMIT 500"#
+                .to_string()
+        }
+        "ai_code_metrics" => {
+            r#"SELECT _timestamp, "user", hostname, client, source, model, conversation_id, event, passed, tests_run_count, tests_passed_count, test_success_rate, lints_run_count, lints_passed_count, lint_success_rate, duration_ms, response_time_ms FROM "ai_code_metrics" ORDER BY _timestamp DESC LIMIT 500"#
+                .to_string()
+        }
+        _ => format!(r#"SELECT * FROM "{stream}" ORDER BY _timestamp DESC LIMIT 500"#),
+    }
+}
+
+async fn execute_openobserve_sql(
     state: &AppState,
     base_url: &str,
     stream: &str,
+    sql: &str,
     start_us: i64,
     end_us: i64,
-) -> Result<Vec<Value>, String> {
+    size: usize,
+) -> Result<Vec<Value>, (Option<u16>, String)> {
     let org = &state.config.openobserve_org;
     let url = format!("{base_url}/api/{org}/_search?type=logs");
     let body = json!({
         "query": {
-            "sql": format!("SELECT * FROM \"{stream}\" LIMIT 500"),
+            "sql": sql,
             "start_time": start_us,
             "end_time": end_us,
             "from": 0,
-            "size": 500
+            "size": size
         }
     });
 
@@ -142,20 +162,43 @@ async fn query_openobserve_stream(
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("OpenObserve unreachable for {stream}: {e}"))?;
+        .map_err(|e| (None, format!("OpenObserve unreachable for {stream}: {e}")))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(format!("OpenObserve HTTP {} for {stream}", status.as_u16()));
+        return Err((
+            Some(status.as_u16()),
+            format!("OpenObserve HTTP {} for {stream}", status.as_u16()),
+        ));
     }
     let payload: Value = resp
         .json()
         .await
-        .map_err(|e| format!("Invalid JSON from OpenObserve ({stream}): {e}"))?;
+        .map_err(|e| (None, format!("Invalid JSON from OpenObserve ({stream}): {e}")))?;
     Ok(payload
         .get("hits")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default())
+}
+
+async fn query_openobserve_stream(
+    state: &AppState,
+    base_url: &str,
+    stream: &str,
+    start_us: i64,
+    end_us: i64,
+) -> Result<Vec<Value>, String> {
+    let sql = stream_sql(stream);
+    match execute_openobserve_sql(state, base_url, stream, &sql, start_us, end_us, 500).await {
+        Ok(hits) => Ok(hits),
+        Err((Some(400), _)) => {
+            let fallback_sql = format!(r#"SELECT * FROM "{stream}" ORDER BY _timestamp DESC LIMIT 200"#);
+            execute_openobserve_sql(state, base_url, stream, &fallback_sql, start_us, end_us, 200)
+                .await
+                .map_err(|(_, msg)| msg)
+        }
+        Err((_, msg)) => Err(msg),
+    }
 }
 
 pub async fn get_ld_scores(
