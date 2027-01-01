@@ -59,6 +59,9 @@ function renderDonut(remainingPct) {
 }
 
 function getRemainingPercent(acc) {
+  if (acc.needs_reauth || String(acc.status || '').toUpperCase() === 'REAUTH_REQUIRED') {
+    return 0;
+  }
   if (acc.google_quota && acc.google_quota.remaining_percent != null) {
     return Math.max(0, Math.min(100, Number(acc.google_quota.remaining_percent) || 0));
   }
@@ -70,6 +73,9 @@ function getRemainingPercent(acc) {
 
 function statusBadge(statusRaw) {
   const s = String(statusRaw || 'OK').toUpperCase();
+  if (s === 'REAUTH_REQUIRED') {
+    return '<span class="lozenge lozenge-err">🔐 À ré-authentifier</span>';
+  }
   const cls =
     s === 'SATURATED' || s === 'EXHAUSTED' || s === 'ERROR'
       ? 'lozenge-err'
@@ -297,10 +303,28 @@ function renderAntigravitySection(q) {
       : '';
 
   const accounts = Array.isArray(q.accounts) ? q.accounts : [];
+  const reauthAccounts = accounts.filter(
+    (a) => a.needs_reauth || String(a.status || '').toUpperCase() === 'REAUTH_REQUIRED',
+  );
+  const reauthBannerHtml = reauthAccounts.length
+    ? `<div class="card card-padded" style="margin-bottom:14px;border-color:var(--red);background:rgba(239,68,68,0.08);">
+        <div class="meta-inline" style="margin-bottom:4px;">
+          ${icon('alert-triangle', { size: 16 })}
+          <strong style="color:var(--red);">Ré-authentification OAuth Antigravity requise (${reauthAccounts.length})</strong>
+        </div>
+        <div class="small">
+          Compte(s) à ré-authentifier : <strong>${reauthAccounts.map((a) => esc(a.email || a.name || 'compte')).join(', ')}</strong>.
+          Amaraki bascule automatiquement sur les autres comptes actifs en attendant la ré-authentification.
+        </div>
+      </div>`
+    : '';
+
   const limits = q.limits || {};
   const total429 = accounts.reduce((acc, a) => acc + Number(a.recent_429_errors || 0), 0);
   const okCount = accounts.filter(
-    (a) => !['SATURATED', 'EXHAUSTED', 'ERROR'].includes(String(a.status || '').toUpperCase()),
+    (a) =>
+      !a.needs_reauth &&
+      !['SATURATED', 'EXHAUSTED', 'ERROR', 'REAUTH_REQUIRED'].includes(String(a.status || '').toUpperCase()),
   ).length;
   const totalUsed5h = accounts.reduce((acc, a) => acc + Number(a.used_tokens_5h ?? a.window_5h?.used_tokens ?? 0), 0);
   const totalUsed24h = accounts.reduce((acc, a) => acc + Number(a.used_tokens_24h ?? a.window_24h?.used_tokens ?? 0), 0);
@@ -405,6 +429,14 @@ function renderAntigravitySection(q) {
           ${renderDonut(remPct)}
         </div>
 
+        ${
+          acc.needs_reauth || String(acc.status || '').toUpperCase() === 'REAUTH_REQUIRED'
+            ? `<div class="small" style="margin:8px 0;padding:6px 8px;border-radius:6px;border:1px solid var(--red);color:var(--red);">
+                🔐 Ré-authentification OAuth requise${acc.reauth_reason ? ` — ${esc(acc.reauth_reason)}` : ''}${acc.reauth_detected_at ? ` <span class="muted">(${esc(acc.reauth_detected_at)})</span>` : ''}
+              </div>`
+            : ''
+        }
+
         ${groupsHtml ? `<div class="quota-groups">${groupsHtml}</div>` : ''}
 
         <div class="quota-windows">
@@ -427,7 +459,7 @@ function renderAntigravitySection(q) {
     })
     .join('');
 
-  return `<div style="margin-bottom:18px;">${telemetryBannerHtml}${kpiHtml}${fleetBarsHtml}<div class="quota-grid">${cardsHtml}</div></div>`;
+  return `<div style="margin-bottom:18px;">${reauthBannerHtml}${telemetryBannerHtml}${kpiHtml}${fleetBarsHtml}<div class="quota-grid">${cardsHtml}</div></div>`;
 }
 
 function renderQuota() {
