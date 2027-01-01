@@ -1,3 +1,4 @@
+import { api } from './api.js';
 import { closeDrawer, initDrawer, isDrawerOpen } from './components/drawer.js';
 import { initHomojiModal } from './components/homoji_modal.js';
 import { closeAllModals, hasOpenModal, initModals, openModal } from './components/modals.js';
@@ -15,7 +16,7 @@ import { resolveInitialRoute, state } from './state.js';
 import { createSyncManager } from './sync.js';
 import { initAgentsView, loadAgents, openAgentByParams } from './views/agents.js';
 import { initFeatureView, refreshFeatureView } from './views/feature.js';
-import { initIssuesView, loadIssues, openIssueByParams, setIssueTab } from './views/issues.js';
+import { initIssuesView, loadIssues, openIssueByParams, setIssueTab, updateIssueCreationVisibility } from './views/issues.js';
 import { initPipelinesView, loadPipelines, setPipelineTab } from './views/pipelines.js';
 import { initPrsView, loadPrs, openPrByParams, setPrTab } from './views/prs.js';
 import { initQuotaView, loadQuota } from './views/quota.js';
@@ -455,6 +456,7 @@ function bootstrap() {
 
   const initial = resolveInitialRoute();
   navigateTo(initial, { replace: true });
+  syncAuthStatus();
   syncManager.syncNow('prs', false);
   syncManager.syncNow('issues', false);
   syncManager.syncNow('agents', false);
@@ -466,3 +468,57 @@ function bootstrap() {
 }
 
 bootstrap();
+
+async function syncAuthStatus() {
+  try {
+    const auth = await api.getAuthStatus();
+    state.auth = auth;
+    updateIssueCreationVisibility();
+    renderAuthControls(auth);
+  } catch (_) {
+    // Keep UI functional if auth status endpoint is unavailable.
+  }
+}
+
+function renderAuthControls(auth) {
+  const container = document.querySelector('.topbar-right');
+  if (!container) return;
+  let slot = document.getElementById('authControlsSlot');
+  if (!auth?.oauthEnabled) {
+    if (slot) slot.remove();
+    return;
+  }
+  if (!slot) {
+    slot = document.createElement('div');
+    slot.id = 'authControlsSlot';
+    slot.style.display = 'inline-flex';
+    slot.style.alignItems = 'center';
+    slot.style.gap = '6px';
+    container.insertBefore(slot, container.firstChild);
+  }
+  if (auth.authenticated && auth.user) {
+    slot.innerHTML = '';
+    const badge = document.createElement('span');
+    badge.className = 'label-chip';
+    badge.textContent = auth.user.login;
+    badge.title = auth.user.email || auth.user.name || auth.user.login;
+    const logoutBtn = document.createElement('button');
+    logoutBtn.type = 'button';
+    logoutBtn.className = 'btn';
+    logoutBtn.textContent = 'Déconnexion';
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        await api.logout();
+        window.location.reload();
+      } catch (_) {}
+    });
+    slot.append(badge, logoutBtn);
+  } else {
+    slot.innerHTML = '';
+    const loginLink = document.createElement('a');
+    loginLink.href = '/api/auth/github/login';
+    loginLink.className = 'btn btn-primary';
+    loginLink.textContent = 'Connexion GitHub';
+    slot.append(loginLink);
+  }
+}

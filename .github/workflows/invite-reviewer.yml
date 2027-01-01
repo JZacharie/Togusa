@@ -1,0 +1,57 @@
+name: Invite Reviewer to Private Issue Repo
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: "Private repository (owner/repo)"
+        required: true
+        default: "JZacharie/togusa-cedric-review"
+      username:
+        description: "GitHub username of the reviewer to invite"
+        required: true
+      permission:
+        description: "Repository permission level"
+        required: true
+        default: "push"
+        type: choice
+        options:
+          - pull
+          - push
+
+permissions:
+  contents: read
+
+jobs:
+  invite:
+    name: Grant Reviewer Access
+    runs-on: ubuntu-latest
+    steps:
+      - name: Invite collaborator via GitHub REST API
+        env:
+          GH_TOKEN: ${{ secrets.REVIEW_REPO_ADMIN_TOKEN }}
+          TARGET_REPO: ${{ inputs.repository }}
+          REVIEWER_USERNAME: ${{ inputs.username }}
+          PERMISSION: ${{ inputs.permission }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Missing secret REVIEW_REPO_ADMIN_TOKEN with repo admin scope."
+            exit 1
+          fi
+          case "${TARGET_REPO}" in
+            */*) ;;
+            *)
+              echo "::error::Invalid repository format '${TARGET_REPO}'. Expected owner/repo."
+              exit 1
+              ;;
+          esac
+          if [ -z "${REVIEWER_USERNAME}" ]; then
+            echo "::error::Reviewer GitHub username is required."
+            exit 1
+          fi
+          echo "Inviting '${REVIEWER_USERNAME}' to '${TARGET_REPO}' with permission '${PERMISSION}'..."
+          gh api --method PUT \
+            "repos/${TARGET_REPO}/collaborators/${REVIEWER_USERNAME}" \
+            -f "permission=${PERMISSION}" \
+            --jq '{login: .invitee.login, permissions: .permissions, html_url: .html_url}'

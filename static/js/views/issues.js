@@ -50,12 +50,37 @@ export function initIssuesView({ onOpenIssue, onTabChange } = {}) {
         <input type="search" id="issueSearch" placeholder="Rechercher issue, dépôt, tag..." />
         <select id="issueRepoFilter"><option value="">Tous les dépôts</option></select>
         <select id="issueTagFilter"><option value="">Tag...</option></select>
+        <button type="button" id="newIssueBtn" class="btn btn-primary hidden" title="Créer une nouvelle issue GitHub">${icon('plus', { size: 14 })} Nouvelle issue</button>
         <button type="button" id="planPoBtn" class="btn btn-approve">${icon('compass', { size: 14 })} Planifier (PO)</button>
         <button type="button" id="deliveryLoopBtn" class="btn btn-primary">${icon('rocket', { size: 14 })} Boucle Agentique</button>
       </div>
     </div>
 
     <div id="issueTagBar" class="tag-bar"></div>
+    <div id="createIssuePanel" class="card hidden" style="margin-bottom: 12px; padding: 14px;" role="region" aria-label="Créer une issue GitHub">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Créer une issue GitHub <span id="createIssueTargetRepo" class="label-chip" style="margin-left:6px;"></span></strong>
+        <button type="button" id="cancelCreateIssueBtn" class="btn" aria-label="Fermer le formulaire">Fermer</button>
+      </div>
+      <form id="createIssueForm" style="display:flex;flex-direction:column;gap:10px;">
+        <label style="display:flex;flex-direction:column;gap:4px;">
+          <span>Titre *</span>
+          <input type="text" id="createIssueTitle" maxlength="256" required placeholder="Ex: Amélioration UX du tiroir PR" />
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px;">
+          <span>Description</span>
+          <textarea id="createIssueBody" rows="4" placeholder="Décrivez le contexte, les étapes de reproduction ou la suggestion..."></textarea>
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px;">
+          <span>Labels (séparés par des virgules, optionnel)</span>
+          <input type="text" id="createIssueLabels" placeholder="ux, feedback, bug" />
+        </label>
+        <div id="createIssueError" class="hidden" style="color:var(--danger, #e5484d);font-size:0.9rem;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="submit" id="submitCreateIssueBtn" class="btn btn-primary">Créer l'issue</button>
+        </div>
+      </form>
+    </div>
     <div id="deliveryLoopResult" class="card hidden" style="margin-bottom: 12px; padding: 12px;"></div>
 
     <div id="issueList" class="card">
@@ -89,6 +114,20 @@ export function initIssuesView({ onOpenIssue, onTabChange } = {}) {
   document.getElementById('deliveryLoopBtn').addEventListener('click', runDeliveryLoop);
 
   document.getElementById('planPoBtn').addEventListener('click', triggerPlan);
+
+  document.getElementById('newIssueBtn')?.addEventListener('click', () => {
+    const panel = document.getElementById('createIssuePanel');
+    if (!panel) return;
+    panel.classList.toggle('hidden');
+    if (!panel.classList.contains('hidden')) {
+      document.getElementById('createIssueTitle')?.focus();
+    }
+  });
+  document.getElementById('cancelCreateIssueBtn')?.addEventListener('click', () => {
+    document.getElementById('createIssuePanel')?.classList.add('hidden');
+  });
+  document.getElementById('createIssueForm')?.addEventListener('submit', handleCreateIssueSubmit);
+  updateIssueCreationVisibility();
 
   document.getElementById('issueList').addEventListener('click', (evt) => {
     const tagPill = evt.target.closest('[data-tag-name]');
@@ -385,4 +424,68 @@ function renderDeliveryLoopResult(data) {
     </div>
     ${rows}
   `;
+}
+
+export function updateIssueCreationVisibility() {
+  const btn = document.getElementById('newIssueBtn');
+  const repoChip = document.getElementById('createIssueTargetRepo');
+  const enabled = Boolean(state.auth?.issueCreationEnabled);
+  if (btn) btn.classList.toggle('hidden', !enabled);
+  if (repoChip) repoChip.textContent = state.auth?.targetIssueRepo || '';
+}
+
+async function handleCreateIssueSubmit(evt) {
+  evt.preventDefault();
+  const titleEl = document.getElementById('createIssueTitle');
+  const bodyEl = document.getElementById('createIssueBody');
+  const labelsEl = document.getElementById('createIssueLabels');
+  const errEl = document.getElementById('createIssueError');
+  const submitBtn = document.getElementById('submitCreateIssueBtn');
+
+  const title = (titleEl?.value || '').trim();
+  const body = (bodyEl?.value || '').trim();
+  const labels = (labelsEl?.value || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (errEl) {
+    errEl.classList.add('hidden');
+    errEl.textContent = '';
+  }
+  if (!title) {
+    if (errEl) {
+      errEl.textContent = "Le titre de l'issue est obligatoire.";
+      errEl.classList.remove('hidden');
+    }
+    return;
+  }
+
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const created = await api.createIssue({
+      title,
+      body,
+      labels,
+      repo: state.auth?.targetIssueRepo || undefined,
+    });
+    showToast(`Issue #${created.number} créée sur ${created.repo}`, 'ok');
+    if (titleEl) titleEl.value = '';
+    if (bodyEl) bodyEl.value = '';
+    if (labelsEl) labelsEl.value = '';
+    document.getElementById('createIssuePanel')?.classList.add('hidden');
+    const resultPanel = document.getElementById('deliveryLoopResult');
+    if (resultPanel) {
+      resultPanel.classList.remove('hidden');
+      resultPanel.innerHTML = `<strong>Issue créée :</strong> <a href="${esc(created.htmlUrl)}" target="_blank" rel="noopener">${esc(created.repo)}#${created.number} — ${esc(created.title)}</a>`;
+    }
+  } catch (err) {
+    if (errEl) {
+      errEl.textContent = err.message || "Échec de la création de l'issue.";
+      errEl.classList.remove('hidden');
+    }
+    showToast(err.message || "Échec de la création de l'issue", 'error');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 }

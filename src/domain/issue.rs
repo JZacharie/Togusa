@@ -142,6 +142,90 @@ fn parse_plan_from_text(text: &str) -> Option<PlanEstimate> {
     None
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateIssueRequest {
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    pub repo: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedIssueResponse {
+    pub number: u64,
+    pub title: String,
+    pub html_url: String,
+    pub repo: String,
+    pub state: String,
+    pub labels: Vec<String>,
+    pub created_by: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedCreateIssue {
+    pub title: String,
+    pub body: String,
+    pub labels: Vec<String>,
+}
+
+pub fn parse_repo_slug(slug: &str) -> Result<(String, String), String> {
+    let trimmed = slug.trim();
+    let Some((owner, repo)) = trimmed.split_once('/') else {
+        return Err(format!("Format de dépôt invalide '{trimmed}' (attendu: owner/repo)."));
+    };
+    let owner = owner.trim();
+    let repo = repo.trim();
+    let valid_part = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 100
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    if !valid_part(owner) || !valid_part(repo) || repo.contains('/') {
+        return Err(format!("Format de dépôt invalide '{trimmed}' (attendu: owner/repo)."));
+    }
+    Ok((owner.to_string(), repo.to_string()))
+}
+
+pub fn validate_create_issue_request(req: &CreateIssueRequest) -> Result<ValidatedCreateIssue, String> {
+    let title = req.title.trim().to_string();
+    if title.is_empty() {
+        return Err("Le titre de l'issue est obligatoire.".to_string());
+    }
+    if title.chars().count() > 256 {
+        return Err("Le titre de l'issue ne peut pas dépasser 256 caractères.".to_string());
+    }
+    let body = req.body.trim().to_string();
+    if body.chars().count() > 65_536 {
+        return Err("La description de l'issue dépasse la limite autorisée (65536 caractères).".to_string());
+    }
+    let mut labels = Vec::new();
+    for raw in &req.labels {
+        let lbl = raw.trim();
+        if lbl.is_empty() {
+            continue;
+        }
+        if lbl.chars().count() > 50 {
+            return Err(format!("Label trop long (max 50 caractères) : '{lbl}'."));
+        }
+        if !labels.iter().any(|existing: &String| existing.eq_ignore_ascii_case(lbl)) {
+            labels.push(lbl.to_string());
+        }
+        if labels.len() > 20 {
+            return Err("Nombre maximum de labels dépassé (max 20).".to_string());
+        }
+    }
+    Ok(ValidatedCreateIssue {
+        title,
+        body,
+        labels,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,5 +250,31 @@ mod tests {
         assert_eq!(plan.tokens, "18k");
         assert_eq!(plan.available, "500k");
         assert_eq!(plan.capacity, "OK");
+    }
+
+    #[test]
+    fn validates_create_issue_request_and_repo_slug() {
+        let (owner, repo) = parse_repo_slug("JZacharie/togusa-cedric-review").unwrap();
+        assert_eq!(owner, "JZacharie");
+        assert_eq!(repo, "togusa-cedric-review");
+        assert!(parse_repo_slug("invalid-slug").is_err());
+
+        let valid = validate_create_issue_request(&CreateIssueRequest {
+            title: "  Bug UX drawer  ".into(),
+            body: "Détails du bug".into(),
+            labels: vec!["bug".into(), "UX".into(), "ux".into(), " ".into()],
+            repo: None,
+        })
+        .unwrap();
+        assert_eq!(valid.title, "Bug UX drawer");
+        assert_eq!(valid.labels, vec!["bug", "UX"]);
+
+        let empty = validate_create_issue_request(&CreateIssueRequest {
+            title: "   ".into(),
+            body: String::new(),
+            labels: vec![],
+            repo: None,
+        });
+        assert!(empty.is_err());
     }
 }

@@ -6,7 +6,9 @@ use crate::clients::amaraki::AmarakiClient;
 use crate::clients::github::GitHubClient;
 use crate::domain::amaraki::AmarakiTriggerPayload;
 use crate::domain::homoji::{CreatedPrInfo, HomojiPrCreationParams, PrStatusInfo};
-use crate::domain::issue::{IssueDetails, IssueSummary};
+use crate::domain::issue::{
+    CreatedIssueResponse, IssueDetails, IssueSummary, ValidatedCreateIssue,
+};
 use crate::domain::pr::{PullRequestDetails, PullRequestSummary};
 use crate::error::AppError;
 use serde_json::Value;
@@ -106,6 +108,17 @@ impl GitHubPort for GitHubClient {
         number: u64,
     ) -> BoxFuture<'a, Result<PrStatusInfo, AppError>> {
         Box::pin(self.get_pr_status(token, owner, repo, number))
+    }
+
+    fn create_issue<'a>(
+        &'a self,
+        token: &'a str,
+        owner: &'a str,
+        repo: &'a str,
+        issue: &'a ValidatedCreateIssue,
+        created_by: &'a str,
+    ) -> BoxFuture<'a, Result<CreatedIssueResponse, AppError>> {
+        Box::pin(self.create_issue(token, owner, repo, issue, created_by))
     }
 }
 

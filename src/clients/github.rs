@@ -2,8 +2,8 @@ use crate::domain::homoji::{
     CreatedPrInfo, HomojiPrCreationParams, HomojiPrStatus, PrStatusInfo,
 };
 use crate::domain::issue::{
-    IssueComment, IssueDetails, IssueSummary, extract_label_prefix, parse_plan_estimate,
-    priority_rank, status_rank,
+    CreatedIssueResponse, IssueComment, IssueDetails, IssueSummary, ValidatedCreateIssue,
+    extract_label_prefix, parse_plan_estimate, priority_rank, status_rank,
 };
 use crate::domain::pr::{
     Label, PrCheck, PrFile, PrReview, PullRequestDetails, PullRequestSummary, is_bot_login,
@@ -788,6 +788,40 @@ impl GitHubClient {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string(),
+        })
+    }
+
+    pub async fn create_issue(
+        &self,
+        token: &str,
+        owner: &str,
+        repo: &str,
+        issue: &ValidatedCreateIssue,
+        created_by: &str,
+    ) -> Result<CreatedIssueResponse, AppError> {
+        let url = format!(
+            "{}/repos/{}/{}/issues",
+            self.api_base,
+            encode(owner),
+            encode(repo)
+        );
+        let payload = json!({
+            "title": issue.title,
+            "body": issue.body,
+            "labels": issue.labels,
+        });
+        let created: GhIssueDetail = self
+            .request_json(Method::POST, &url, Some(token), Some(payload))
+            .await?;
+
+        Ok(CreatedIssueResponse {
+            number: created.number,
+            title: created.title,
+            html_url: created.html_url,
+            repo: format!("{owner}/{repo}"),
+            state: created.state,
+            labels: created.labels.into_iter().map(|l| l.name).collect(),
+            created_by: created_by.to_string(),
         })
     }
 }
