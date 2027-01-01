@@ -342,11 +342,30 @@ function renderAgents() {
   const list = document.getElementById('agentsList');
   if (!list) return;
 
+  const agyAccounts = Array.isArray(state.quotaOverview?.antigravity?.accounts)
+    ? state.quotaOverview.antigravity.accounts
+    : [];
+  const reauthAccounts = agyAccounts.filter(
+    (a) => a.needs_reauth || String(a.status || '').toUpperCase() === 'REAUTH_REQUIRED',
+  );
+  const reauthBannerHtml = reauthAccounts.length
+    ? `<div class="card card-padded" style="margin-bottom:14px;border-color:var(--red);background:rgba(239,68,68,0.08);">
+        <div class="meta-inline" style="margin-bottom:4px;">
+          ${icon('alert-triangle', { size: 16 })}
+          <strong style="color:var(--red);">Compte(s) Antigravity à ré-authentifier (${reauthAccounts.length})</strong>
+        </div>
+        <div class="small">
+          Ré-authentification OAuth requise pour : <strong>${reauthAccounts.map((a) => esc(a.email || a.name || 'compte')).join(', ')}</strong>.
+          Amaraki bascule automatiquement sur un autre compte sain en attendant.
+        </div>
+      </div>`
+    : '';
+
   const runningIds = new Set(state.agents.map((j) => j.job_id || j.id || ''));
   const recentHistory = (state.recentAgents || []).filter((j) => !runningIds.has(j.job_id || j.id || ''));
 
   if (state.agentsError && !state.agents.length && !recentHistory.length) {
-    list.innerHTML = `<div class="card empty-state">${icon('alert-triangle', { size: 22 })}<span>${esc(state.agentsError)}</span></div>`;
+    list.innerHTML = `${reauthBannerHtml}<div class="card empty-state">${icon('alert-triangle', { size: 22 })}<span>${esc(state.agentsError)}</span></div>`;
     return;
   }
 
@@ -367,5 +386,5 @@ function renderAgents() {
       </div>`
     : '';
 
-  list.innerHTML = runningHtml + recentHtml;
+  list.innerHTML = reauthBannerHtml + runningHtml + recentHtml;
 }
