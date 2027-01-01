@@ -7,6 +7,7 @@ use crate::application::ports::{
 use crate::clients::amaraki::AmarakiClient;
 use crate::clients::github::GitHubClient;
 use crate::config::Config;
+use crate::domain::auth::{AuthMetrics, AuthStore};
 use crate::domain::harnesses::{
     FreeLlmQuotaEntry, HarnessDefinition, KiroKliQuotaEntry, SecretVaultStore, load_harness_config,
 };
@@ -44,6 +45,8 @@ pub struct AppState {
     pub secret_store: Arc<RwLock<SecretVaultStore>>,
     pub free_llm_quotas: Arc<RwLock<Vec<FreeLlmQuotaEntry>>>,
     pub kirokli_quota: Arc<RwLock<KiroKliQuotaEntry>>,
+    pub auth_store: Arc<AuthStore>,
+    pub auth_metrics: Arc<AuthMetrics>,
 }
 
 impl AppState {
@@ -118,6 +121,8 @@ impl AppState {
             secret_store: Arc::new(RwLock::new(secret_store)),
             free_llm_quotas: Arc::new(RwLock::new(harness_cfg.quotas.free_llms)),
             kirokli_quota: Arc::new(RwLock::new(kirokli_quota)),
+            auth_store: Arc::new(AuthStore::default()),
+            auth_metrics: Arc::new(AuthMetrics::default()),
         })
     }
 

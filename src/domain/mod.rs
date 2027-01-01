@@ -1,4 +1,5 @@
 pub mod amaraki;
+pub mod auth;
 pub mod harnesses;
 pub mod homoji;
 pub mod issue;

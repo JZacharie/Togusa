@@ -49,6 +49,18 @@ export const api = {
   getIssue(owner, repo, number) {
     return request(`/api/issues/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}`);
   },
+  createIssue({ title, body, labels, repo }) {
+    return request('/api/issues', {
+      method: 'POST',
+      body: JSON.stringify({ title, body, labels, repo }),
+    });
+  },
+  getAuthStatus() {
+    return request('/api/auth/status');
+  },
+  logout() {
+    return request('/api/auth/logout', { method: 'POST', body: '{}' });
+  },
   launchIssue(owner, repo, number, { agent, title, harness, model }) {
     return request(
       `/api/issues/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${number}/launch`,

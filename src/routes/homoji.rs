@@ -316,7 +316,8 @@ pub async fn list_homoji_audit(State(state): State<AppState>) -> Json<Value> {
 }
 
 pub async fn metrics(State(state): State<AppState>) -> Response {
-    let body = state.homoji_metrics.render_prometheus();
+    let mut body = state.homoji_metrics.render_prometheus();
+    body.push_str(&state.auth_metrics.render_prometheus());
     let mut resp = (StatusCode::OK, body).into_response();
     resp.headers_mut().insert(
         header::CONTENT_TYPE,

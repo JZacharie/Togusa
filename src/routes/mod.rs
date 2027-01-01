@@ -1,6 +1,7 @@
 pub mod agents;
 pub mod amaraki;
 pub mod assets;
+pub mod auth;
 pub mod harnesses;
 pub mod health;
 pub mod homoji;
@@ -36,7 +37,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/prs/{owner}/{repo}/{number}/uat", get(prs::get_uat_status))
         .route("/prs/{owner}/{repo}/{number}/uat-approve", post(prs::uat_approve_pr))
         .route("/prs/{pr_id}/uat-approve", post(prs::uat_approve_by_id))
-        .route("/issues", get(issues::list_issues))
+        .route("/auth/status", get(auth::auth_status))
+        .route("/auth/github/login", get(auth::github_login))
+        .route("/auth/github/callback", get(auth::github_callback))
+        .route("/auth/logout", post(auth::logout))
+        .route("/issues", get(issues::list_issues).post(issues::create_issue))
         .route("/issues/{owner}/{repo}/{number}", get(issues::get_issue))
         .route(
             "/issues/{owner}/{repo}/{number}/launch",

@@ -38,6 +38,14 @@ pub struct Config {
     pub harnesses_config_path: Option<String>,
     pub deepsic_api_key: Option<String>,
     pub mistral_api_key: Option<String>,
+    pub github_oauth_enabled: bool,
+    pub github_oauth_client_id: Option<String>,
+    pub github_oauth_client_secret: Option<String>,
+    pub github_oauth_redirect_uri: Option<String>,
+    pub github_oauth_base_url: String,
+    pub github_oauth_allowed_emails: Vec<String>,
+    pub github_issue_target_repo: Option<String>,
+    pub github_issue_creation_enabled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,6 +112,30 @@ impl Config {
         let harnesses_config_path = env_opt("HARNESSES_CONFIG_PATH");
         let deepsic_api_key = env_opt("DEEPSIC_API_KEY");
         let mistral_api_key = env_opt("MISTRAL_API_KEY");
+        let base_url = trim_trailing_slash(&env_or("BASE_URL", "https://togusa.p.zacharie.org"));
+        let github_oauth_client_id = env_opt("GITHUB_OAUTH_CLIENT_ID");
+        let github_oauth_client_secret = env_opt("GITHUB_OAUTH_CLIENT_SECRET");
+        let github_oauth_enabled = env::var("GITHUB_OAUTH_ENABLED")
+            .ok()
+            .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+            .unwrap_or(github_oauth_client_id.is_some() && github_oauth_client_secret.is_some());
+        let github_oauth_redirect_uri = env_opt("GITHUB_OAUTH_REDIRECT_URI")
+            .or_else(|| Some(format!("{base_url}/api/auth/github/callback")));
+        let github_oauth_base_url = trim_trailing_slash(&env_or(
+            "GITHUB_OAUTH_BASE_URL",
+            "https://github.com",
+        ));
+        let github_oauth_allowed_emails = env::var("GITHUB_OAUTH_ALLOWED_EMAILS")
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>();
+        let github_issue_target_repo = env_opt("GITHUB_ISSUE_TARGET_REPO");
+        let github_issue_creation_enabled = env::var("GITHUB_ISSUE_CREATION_ENABLED")
+            .ok()
+            .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+            .unwrap_or(github_issue_target_repo.is_some());
         let openobserve_auth_header = env_opt("OPENOBSERVE_AUTH_HEADER").or_else(|| {
             let user = env_opt("OPENOBSERVE_USER")?;
             let pass = env_opt("OPENOBSERVE_PASSWORD")?;
@@ -115,7 +147,7 @@ impl Config {
         Ok(Self {
             host,
             port,
-            base_url: trim_trailing_slash(&env_or("BASE_URL", "https://togusa.p.zacharie.org")),
+            base_url,
             github_owner,
             github_api_base: trim_trailing_slash(&env_or(
                 "GITHUB_API_BASE",
@@ -159,6 +191,14 @@ impl Config {
             harnesses_config_path,
             deepsic_api_key,
             mistral_api_key,
+            github_oauth_enabled,
+            github_oauth_client_id,
+            github_oauth_client_secret,
+            github_oauth_redirect_uri,
+            github_oauth_base_url,
+            github_oauth_allowed_emails,
+            github_issue_target_repo,
+            github_issue_creation_enabled,
         })
     }
 

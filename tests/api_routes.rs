@@ -50,6 +50,14 @@ fn test_app_with_github(github_api_base: &str, github_token: Option<&str>) -> ax
         harnesses_config_path: None,
         deepsic_api_key: None,
         mistral_api_key: None,
+        github_oauth_enabled: false,
+        github_oauth_client_id: None,
+        github_oauth_client_secret: None,
+        github_oauth_redirect_uri: None,
+        github_oauth_base_url: "https://github.com".into(),
+        github_oauth_allowed_emails: vec![],
+        github_issue_target_repo: None,
+        github_issue_creation_enabled: false,
     };
     let state = AppState::new(config).expect("AppState should initialize");
     build_router(state)
@@ -637,6 +645,14 @@ async fn t_p4_05_bmad_launch_creates_amaraki_mission_contract() {
         harnesses_config_path: None,
         deepsic_api_key: None,
         mistral_api_key: None,
+        github_oauth_enabled: false,
+        github_oauth_client_id: None,
+        github_oauth_client_secret: None,
+        github_oauth_redirect_uri: None,
+        github_oauth_base_url: "https://github.com".into(),
+        github_oauth_allowed_emails: vec![],
+        github_issue_target_repo: None,
+        github_issue_creation_enabled: false,
     };
     let app = build_router(AppState::new(config).unwrap());
 
@@ -928,6 +944,14 @@ async fn t_p4_07_ld_scores_aggregates_openobserve_streams_and_handles_missing_co
         harnesses_config_path: None,
         deepsic_api_key: None,
         mistral_api_key: None,
+        github_oauth_enabled: false,
+        github_oauth_client_id: None,
+        github_oauth_client_secret: None,
+        github_oauth_redirect_uri: None,
+        github_oauth_base_url: "https://github.com".into(),
+        github_oauth_allowed_emails: vec![],
+        github_issue_target_repo: None,
+        github_issue_creation_enabled: false,
     };
     let app = build_router(AppState::new(config).unwrap());
 
@@ -1208,6 +1232,14 @@ async fn launch_agent_with_opencode_harness_and_free_llm_injects_secret_refs() {
         harnesses_config_path: None,
         deepsic_api_key: Some("ds-test-secret-0001".into()),
         mistral_api_key: Some("ms-test-secret-0002".into()),
+        github_oauth_enabled: false,
+        github_oauth_client_id: None,
+        github_oauth_client_secret: None,
+        github_oauth_redirect_uri: None,
+        github_oauth_base_url: "https://github.com".into(),
+        github_oauth_allowed_emails: vec![],
+        github_issue_target_repo: None,
+        github_issue_creation_enabled: false,
     };
     let app = build_router(AppState::new(config).unwrap());
 
@@ -1236,4 +1268,370 @@ async fn launch_agent_with_opencode_harness_and_free_llm_injects_secret_refs() {
     assert_eq!(payload["harness"], "opencode");
     assert_eq!(payload["model"], "puncode/qwen3-coder-free");
     assert_eq!(payload["amaraki"]["job_id"], "job-opencode-99");
+}
+
+#[tokio::test]
+async fn github_oauth_flow_and_private_issue_creation_e2e() {
+    use axum::{
+        Json, Router,
+        routing::{get, post},
+    };
+    use serde_json::{Value, json};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use tokio::net::TcpListener;
+
+    let allow_cedric = Arc::new(AtomicBool::new(true));
+    let allow_cedric_emails = allow_cedric.clone();
+
+    let mock_github = Router::new()
+        .route(
+            "/login/oauth/access_token",
+            post(|| async {
+                Json(json!({
+                    "access_token": "gho_mock_token_123",
+                    "token_type": "bearer",
+                    "scope": "read:user user:email"
+                }))
+            }),
+        )
+        .route(
+            "/user",
+            get(|| async {
+                Json(json!({
+                    "login": "choarau",
+                    "name": "Cedric Hoarau",
+                    "avatar_url": "https://avatars.githubusercontent.com/u/12345",
+                    "email": null
+                }))
+            }),
+        )
+        .route(
+            "/user/emails",
+            get(move || {
+                let is_cedric = allow_cedric_emails.load(Ordering::SeqCst);
+                async move {
+                    if is_cedric {
+                        Json(json!([
+                            { "email": "hoaruc@hotmail.com", "verified": true, "primary": true }
+                        ]))
+                    } else {
+                        Json(json!([
+                            { "email": "intruder@example.com", "verified": true, "primary": true }
+                        ]))
+                    }
+                }
+            }),
+        )
+        .route(
+            "/repos/JZacharie/togusa-cedric-review/issues",
+            post(|Json(body): Json<Value>| async move {
+                (
+                    StatusCode::CREATED,
+                    Json(json!({
+                        "number": 42,
+                        "title": body["title"],
+                        "body": body["body"],
+                        "html_url": "https://github.com/JZacharie/togusa-cedric-review/issues/42",
+                        "state": "open",
+                        "user": { "login": "choarau" },
+                        "labels": (body["labels"].as_array().cloned().unwrap_or_default())
+                            .into_iter()
+                            .map(|l| json!({ "name": l }))
+                            .collect::<Vec<_>>()
+                    })),
+                )
+            }),
+        );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mock_base = format!("http://{addr}");
+    tokio::spawn(async move {
+        axum::serve(listener, mock_github).await.unwrap();
+    });
+
+    let config = Config {
+        host: "127.0.0.1".into(),
+        port: 8080,
+        base_url: "https://togusa-cedric.p.zacharie.org".into(),
+        github_owner: "JZacharie".into(),
+        github_api_base: mock_base.clone(),
+        github_token: Some("ghp_server_token".into()),
+        amaraki_url: "http://amaraki.amaraki.svc.cluster.local".into(),
+        amaraki_api_key: None,
+        amaraki_auth_user: "admin".into(),
+        amaraki_auth_password: String::new(),
+        moshi_url: "http://moshi.moshi.svc.cluster.local:8998".into(),
+        data_dir: "/tmp/togusa-test".into(),
+        cache_ttl: Duration::from_secs(10),
+        http_timeout: Duration::from_secs(5),
+        log_format: LogFormat::Pretty,
+        rum_enabled: false,
+        rum_client_token: None,
+        rum_site: "o2-openobserve.p.zacharie.org".into(),
+        rum_organization: "default".into(),
+        rum_application_id: "togusa-web".into(),
+        rum_service: "togusa".into(),
+        rum_env: "test".into(),
+        rum_api_version: "v1".into(),
+        rum_insecure_http: false,
+        homoji_target_repo: "JZacharie/Togusa".into(),
+        homoji_base_branch: "main".into(),
+        homoji_asset_dir: "assets/homoji".into(),
+        homoji_catalog_path: None,
+        openobserve_url: None,
+        openobserve_org: "default".into(),
+        openobserve_auth_header: None,
+        harnesses_config_path: None,
+        deepsic_api_key: None,
+        mistral_api_key: None,
+        github_oauth_enabled: true,
+        github_oauth_client_id: Some("mock-client-id".into()),
+        github_oauth_client_secret: Some("mock-client-secret".into()),
+        github_oauth_redirect_uri: Some(
+            "https://togusa-cedric.p.zacharie.org/api/auth/github/callback".into(),
+        ),
+        github_oauth_base_url: mock_base,
+        github_oauth_allowed_emails: vec!["hoaruc@hotmail.com".into()],
+        github_issue_target_repo: Some("JZacharie/togusa-cedric-review".into()),
+        github_issue_creation_enabled: true,
+    };
+    let app = build_router(AppState::new(config).unwrap());
+
+    // 1. Auth status unauthenticated
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let status: Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(status["oauthEnabled"], true);
+    assert_eq!(status["authenticated"], false);
+    assert_eq!(status["targetIssueRepo"], "JZacharie/togusa-cedric-review");
+
+    // 2. Creating an issue without session fails with 401
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/issues")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"title":"Unauthorized issue"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    // 3. Invalid CSRF state fails with 400
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/github/callback?code=abc&state=bad-state")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // 4. Denied email fails with 403
+    allow_cedric.store(false, Ordering::SeqCst);
+    let login_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/github/login")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login_resp.status(), StatusCode::TEMPORARY_REDIRECT);
+    let loc = login_resp
+        .headers()
+        .get("location")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    let bad_email_state = loc.split("state=").nth(1).unwrap().to_string();
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/auth/github/callback?code=code1&state={bad_email_state}"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // 5. Allowed email succeeds and issues session cookie
+    allow_cedric.store(true, Ordering::SeqCst);
+    let login_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/github/login")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let loc = login_resp
+        .headers()
+        .get("location")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    let ok_state = loc.split("state=").nth(1).unwrap().to_string();
+    let cb_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/auth/github/callback?code=code2&state={ok_state}"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cb_resp.status(), StatusCode::SEE_OTHER);
+    let set_cookie = cb_resp
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(set_cookie.contains("togusa_session="));
+    assert!(set_cookie.contains("HttpOnly"));
+    assert!(set_cookie.contains("Secure"));
+    let cookie_pair = set_cookie.split(';').next().unwrap().to_string();
+
+    // 6. Authenticated issue creation creates issue in JZacharie/togusa-cedric-review
+    let create_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/issues")
+                .header("content-type", "application/json")
+                .header("cookie", &cookie_pair)
+                .body(Body::from(
+                    r#"{"title":"UX feedback drawer","body":"Improve spacing","labels":["ux","review"]}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(create_resp.status(), StatusCode::CREATED);
+    let created: Value = serde_json::from_slice(
+        &axum::body::to_bytes(create_resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(created["number"], 42);
+    assert_eq!(created["repo"], "JZacharie/togusa-cedric-review");
+    assert_eq!(created["createdBy"], "choarau");
+    assert_eq!(
+        created["htmlUrl"],
+        "https://github.com/JZacharie/togusa-cedric-review/issues/42"
+    );
+
+    // 7. Validation rejects empty title
+    let bad_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/issues")
+                .header("content-type", "application/json")
+                .header("cookie", &cookie_pair)
+                .body(Body::from(r#"{"title":"   "}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST);
+
+    // 8. Logout invalidates session
+    let logout_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/auth/logout")
+                .header("cookie", &cookie_pair)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logout_resp.status(), StatusCode::OK);
+
+    let after_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/status")
+                .header("cookie", &cookie_pair)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let after: Value = serde_json::from_slice(
+        &axum::body::to_bytes(after_resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(after["authenticated"], false);
+
+    // 9. Metrics endpoint exposes OAuth and issue creation counters
+    let metrics_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/metrics")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(metrics_resp.status(), StatusCode::OK);
+    let metrics_text = String::from_utf8(
+        axum::body::to_bytes(metrics_resp.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(metrics_text.contains("togusa_oauth_login_total{status=\"success\"} 1"));
+    assert!(metrics_text.contains("togusa_oauth_login_total{status=\"denied\"} 1"));
+    assert!(metrics_text.contains("togusa_oauth_login_total{status=\"error\"} 1"));
+    assert!(metrics_text.contains("togusa_oauth_logout_total 1"));
+    assert!(metrics_text.contains("togusa_issue_create_total{status=\"success\"} 1"));
+    assert!(metrics_text.contains("togusa_issue_create_total{status=\"unauthorized\"} 1"));
+    assert!(metrics_text.contains("togusa_issue_create_total{status=\"error\"} 1"));
 }
